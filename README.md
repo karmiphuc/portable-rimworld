@@ -21,6 +21,10 @@ Touch: one finger taps and drags, hold for a right click, two fingers move the m
 ## How memory is kept down
 Sounds stay in storage until played, music streams, unused menu backdrops are left out, huge pictures are shrunk, and the PC-only picture sheets are skipped.
 
+## Putting the player online
+An iPad installs web apps only from an HTTPS address. `publish-player.cmd` uploads the empty player to your own Cloudflare Pages account and prints the address. It stops if any game file is in the upload.
+`node tools/publish.mjs --check` checks without uploading, `--local` serves it on this PC as Cloudflare would, and `tools/offline-test.mjs` then installs it, imports the pack, goes offline and starts the game.
+
 ## Mods
 `mods.txt` lists the mods to include, by package id. Mods are read from your own folders, never changed there, and end up only in your private pack:
 
