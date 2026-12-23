@@ -89,8 +89,14 @@ public static unsafe class Textures
     /// A mod's own picture. The game drops its copy after reading it, so it is read again here.
     static void Loose(Texture2D d, Entry e, string path)
     {
-        var b = Verse.ModDdsLoader.ReadDds(path, out int w, out int h, out var kind, out _); if (kind != UnityEngine.TextureFormat.RGBA32) throw new NotSupportedException(kind.ToString());
-        fixed (byte* p = b) Gpu.Device!.Texture(e.Id, 0, 4, w, h, p, w * h * 4, (int)d.filterMode | ((int)d.wrapMode << 4) | 256); Loaded++; Pixels += (long)w * h;
+        var b = Verse.ModDdsLoader.ReadDds(path, out int w, out int h, out var kind, out int mips); Loaded++; Pixels += (long)w * h; int flags = (int)d.filterMode | ((int)d.wrapMode << 4) | 256;
+        fixed (byte* p = b)
+        {
+            if (kind == UnityEngine.TextureFormat.RGBA32) { Gpu.Device!.Texture(e.Id, 0, 4, w, h, p, w * h * 4, flags); return; }
+            var f = kind switch { UnityEngine.TextureFormat.BC7 => LoadedTextureFormat.Bc7, UnityEngine.TextureFormat.DXT1 => LoadedTextureFormat.Dxt1, UnityEngine.TextureFormat.DXT5 => LoadedTextureFormat.Dxt5, _ => throw new NotSupportedException(kind.ToString()) };
+            int block = f == LoadedTextureFormat.Dxt1 ? 8 : 16, at = 0, count = Gpu.Device!.Compressed && w % 4 == 0 && h % 4 == 0 ? mips : 1; if (count > 1) flags |= count << 16;
+            for (int i = 0; i < count; i++) { int x = Math.Max(1, w >> i), y = Math.Max(1, h >> i), n = (x + 3) / 4 * ((y + 3) / 4) * block; if (at + n > b.Length) throw new InvalidDataException("picture cut short"); Gpu.Device.Texture(e.Id, i, (int)f, x, y, p + at, n, flags); at += n; }
+        }
     }
     static void Load(Texture2D d, Entry e)
     {

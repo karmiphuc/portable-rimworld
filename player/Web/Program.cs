@@ -23,7 +23,7 @@ public static partial class Program
         try { RuntimeHelpers.RunClassConstructor(a.TypeHandle); return type + ": ok"; } catch (Exception e) { return type + ": " + e; }
     }
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void QuickStart(int seed) =>
-        Verse.LongEventHandler.QueueLongEvent(() => { if (seed != 0) Verse.Rand.Seed = seed; Verse.Root_Play.SetupForQuickTestPlay(); RimWorld.PageUtility.InitGameStart(); }, "GeneratingMap", true, e => Console.WriteLine("START FAILED " + e));
+        Verse.LongEventHandler.QueueLongEvent(() => { if (seed != 0) Verse.Rand.PushState(seed); Verse.Root_Play.SetupForQuickTestPlay(); RimWorld.PageUtility.InitGameStart(); }, "GeneratingMap", true, e => Console.WriteLine("START FAILED " + e));
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static string Ticks(int n)
     {
         var map = Verse.Find.CurrentMap; if (map == null) return "no map yet; " + Status(); var tm = Verse.Find.TickManager; var t = Stopwatch.StartNew(); double worst = 0;
