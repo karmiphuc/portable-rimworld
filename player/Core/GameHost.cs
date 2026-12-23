@@ -26,7 +26,7 @@ public sealed class GameHost
     public GameHost(string gameDir, string saveDir, string[] args)
     {
         GameLog.Start(); OldNames(); GpuTextureService.TextureCacheWrites = false; // the picture cache writes on a second thread, which does not exist in a browser
-         NoWindow();
+        NoWindow();
         Directory.CreateDirectory(saveDir); PackMods(gameDir, saveDir);
         AudioBackend.Current = Speaker is { } sp ? new Sound(sp) : new QuietAudio();
         AudioBackend.Current.Initialize(true);
@@ -52,6 +52,13 @@ public sealed class GameHost
         // Steam stays "not available", exactly as when the game is started on a PC without Steam running, which the game allows.
     }
     object? page, setup; static readonly System.Reflection.FieldInfo? coverage = typeof(RimWorld.Page_CreateWorldParams).GetField("planetCoverage", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+    object? menu;
+    /// The main menu says each time it opens that Steam is not running. That is always so here, so its "Ignore" is chosen each time.
+    void Ignore()
+    {
+        if (LongEventHandler.AnyEventNowOrWaiting || Find.UIRoot is not { } root || root == menu) return; menu = root; string text = "SteamClientMissing".Translate();
+        foreach (var d in Find.WindowStack.Windows.OfType<Dialog_MessageBox>().Where(d => (string)d.text == text).ToList()) d.Close(false);
+    }
     /// Suggests a small planet and the smallest standard map for a new game. Both are only the first choice on the game's own screens.
     void SmallWorld()
     {
@@ -103,10 +110,10 @@ public sealed class GameHost
         MeshDrawSubmission.ClearFrameSubmissions();
         EndOfFrame.Run(); FrameStart.Run(); Touch.Feed();
         unity.BeginFrame(dt, (float)now);
-        if (booted) { Touch.DropTips(); if (Current.ProgramState == ProgramState.Entry) SmallWorld(); }
+        if (booted) { Touch.DropTips(); if (Current.ProgramState == ProgramState.Entry) { Ignore(); SmallWorld(); } }
         Gui?.SendInput();
         unity.Update(dt, (float)now);
-        if (!booted && PlayDataLoader.Loaded && !LongEventHandler.AnyEventNowOrWaiting) { booted = true; Lean(); KnownLines(); string noSteam = "SteamClientMissing".Translate(); foreach (var d in Find.WindowStack.Windows.OfType<Dialog_MessageBox>().Where(d => (string)d.text == noSteam).ToList()) d.Close(false); if (Gpu.Device != null) Atlases.Drop(); unity.Core.App.FireBootCompleted(); Prefs.EdgeScreenScroll = false; Prefs.UIScale = Scale; UI.ApplyUIScale(); }
+        if (!booted && PlayDataLoader.Loaded && !LongEventHandler.AnyEventNowOrWaiting) { booted = true; Lean(); KnownLines(); if (Gpu.Device != null) Atlases.Drop(); unity.Core.App.FireBootCompleted(); Prefs.EdgeScreenScroll = false; Prefs.UIScale = Scale; UI.ApplyUIScale(); }
         AudioListener.SyncToBackend(); AudioBackend.Current?.Update();
         if (Gui != null) { Textures.Collect(); bool scene = false; try { scene = meshes!.Frame(Screen.width, Screen.height); } catch (Exception e) { Console.WriteLine("[map] " + e); } Gpu.To(0, Color.black); if (scene) { Meshes.Show(Screen.width, Screen.height); Gui.Seal(); } Gui.Draw(); Gpu.Flush(); }
         UnityEngine.InputSystem.InputSystem.BeginFrame();

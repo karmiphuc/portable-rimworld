@@ -86,16 +86,18 @@ public static unsafe class Textures
         var c = d.CpuData; if (c is null || !c.HasData) return 0; var b = c.Levels[0]; long h = b.Length * 31L + d.width; int step = Math.Max(1, b.Length / 8 / 512);
         fixed (byte* p = b) { var q = (long*)p; for (int i = 0; i < b.Length / 8; i += step) h = h * 1099511628211 ^ q[i]; } return h;
     }
-    /// A mod's own picture. The game drops its copy after reading it, so it is read again here.
+    delegate void Turn(byte[] level, LoadedTextureFormat format, int w, int h);
+    static readonly Turn turn = typeof(UnityEngine.Texture2D).Assembly.GetTypes().Select(t => t.GetMethod("FlipNative", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)).First(m => m != null)!.CreateDelegate<Turn>();
+    /// A mod's own picture. The game drops its copy after reading it, so it is read again here. These files start at the bottom row; the engine's own method turns them.
     static void Loose(Texture2D d, Entry e, string path)
     {
         var b = Verse.ModDdsLoader.ReadDds(path, out int w, out int h, out var kind, out int mips); Loaded++; Pixels += (long)w * h; int flags = (int)d.filterMode | ((int)d.wrapMode << 4) | 256;
-        fixed (byte* p = b)
+        var f = kind switch { UnityEngine.TextureFormat.RGBA32 => LoadedTextureFormat.Rgba32, UnityEngine.TextureFormat.BC7 => LoadedTextureFormat.Bc7, UnityEngine.TextureFormat.DXT1 => LoadedTextureFormat.Dxt1, UnityEngine.TextureFormat.DXT5 => LoadedTextureFormat.Dxt5, _ => throw new NotSupportedException(kind.ToString()) };
+        int block = f == LoadedTextureFormat.Dxt1 ? 8 : 16, at = 0, count = f != LoadedTextureFormat.Rgba32 && Gpu.Device!.Compressed && w % 4 == 0 && h % 4 == 0 ? mips : 1; if (count > 1) flags |= count << 16;
+        for (int i = 0; i < count; i++)
         {
-            if (kind == UnityEngine.TextureFormat.RGBA32) { Gpu.Device!.Texture(e.Id, 0, 4, w, h, p, w * h * 4, flags); return; }
-            var f = kind switch { UnityEngine.TextureFormat.BC7 => LoadedTextureFormat.Bc7, UnityEngine.TextureFormat.DXT1 => LoadedTextureFormat.Dxt1, UnityEngine.TextureFormat.DXT5 => LoadedTextureFormat.Dxt5, _ => throw new NotSupportedException(kind.ToString()) };
-            int block = f == LoadedTextureFormat.Dxt1 ? 8 : 16, at = 0, count = Gpu.Device!.Compressed && w % 4 == 0 && h % 4 == 0 ? mips : 1; if (count > 1) flags |= count << 16;
-            for (int i = 0; i < count; i++) { int x = Math.Max(1, w >> i), y = Math.Max(1, h >> i), n = (x + 3) / 4 * ((y + 3) / 4) * block; if (at + n > b.Length) throw new InvalidDataException("picture cut short"); Gpu.Device.Texture(e.Id, i, (int)f, x, y, p + at, n, flags); at += n; }
+            int x = Math.Max(1, w >> i), y = Math.Max(1, h >> i), n = f == LoadedTextureFormat.Rgba32 ? x * y * 4 : (x + 3) / 4 * ((y + 3) / 4) * block; if (at + n > b.Length) throw new InvalidDataException("picture cut short");
+            var level = b.AsSpan(at, n).ToArray(); turn(level, f, x, y); fixed (byte* p = level) Gpu.Device!.Texture(e.Id, i, (int)f, x, y, p, n, flags); at += n;
         }
     }
     static void Load(Texture2D d, Entry e)
