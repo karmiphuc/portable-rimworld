@@ -22,7 +22,7 @@ export function listen(view, worker) {
     if (!fingers.has(e.pointerId)) return; fingers.set(e.pointerId, p); const slack = 9 * (devicePixelRatio || 1);
     if (state === 'wait' && Math.hypot(p[0] - start[0], p[1] - start[1]) > slack) { clearTimeout(hold); press(); }
     if (state === 'left') { last = p; send(MOVE, ...p, 0, 0); }
-    if (state === 'two' && fingers.size >= 2) { const m = middle(); last = m.c; send(MOVE, ...m.c, 0, 0); if (Math.abs(Math.log(m.d / pinch)) > .09) { send(WHEEL, ...m.c, m.d > pinch ? 1 : -1, 0); pinch = m.d; } }
+    if (state === 'two' && fingers.size >= 2) { const m = middle(); last = m.c; send(MOVE, ...m.c, 0, 0); const z = Math.log(m.d / pinch); if (Math.abs(z) > .01) { send(WHEEL, ...m.c, z * 12, 0); pinch = m.d; } }
   });
   const lift = e => {
     const p = at(e); if (e.pointerType === 'mouse') { send(UP, ...p, [0, 2, 1][e.button] ?? 0, 0); return; }
@@ -30,7 +30,7 @@ export function listen(view, worker) {
     if (state === 'wait') { press(); send(UP, ...start, 0, 0); state = 'done'; } else if (state === 'left') { send(UP, ...p, 0, 0); state = 'done'; } else if (state === 'two') { send(UP, ...last, 2, 0); state = 'done'; }
   };
   view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift);
-  view.addEventListener('wheel', e => { e.preventDefault(); send(WHEEL, ...at(e), e.deltaY < 0 ? 1 : -1, 0); }, { passive: false });
+  view.addEventListener('wheel', e => { e.preventDefault(); send(WHEEL, ...at(e), Math.max(-8, Math.min(8, -e.deltaY / 100)), 0); }, { passive: false });
   addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; const k = keys[e.code]; if (k && !e.repeat) send(KEY, 0, 0, k, 1); if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) send(CHAR, 0, 0, e.key.charCodeAt(0), 0); if (k) e.preventDefault(); });
   addEventListener('keyup', e => { const k = keys[e.code]; if (k) send(KEY, 0, 0, k, 0); });
   return send;

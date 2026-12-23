@@ -4,7 +4,7 @@ import * as draw from './draw.js';
 const t0 = performance.now(), say = (...a) => postMessage({ log: `${((performance.now() - t0) / 1000).toFixed(1)}s ${a.join(' ').slice(0, 1200)}` });
 for (const k of ['error', 'warn', 'log', 'info']) console[k] = (...a) => say(...a);
 self.addEventListener('unhandledrejection', e => say('REJECTED', e.reason?.stack || e.reason));
-let canvas, size, P, rt, run = true, n = 0, bytesRead = 0;
+let canvas, size, P, rt, run = true, n = 0, bytesRead = 0; const times = [];
 async function mount(FS) {
   const d = await navigator.storage.getDirectory(), index = JSON.parse(await (await (await d.getFileHandle('game.json')).getFile()).text());
   const file = await d.getFileHandle('game.pack'), dirs = new Set(); let pack;
@@ -20,13 +20,13 @@ async function mount(FS) {
   }
   return index.files.length;
 }
-const frame = () => { if (!run) return; const t = performance.now(); try { P.Frame(); } catch (e) { return say('FRAME FAILED', e.stack || e); } const ms = performance.now() - t; if (ms > 1000 || n % 6000 === 0) say('frame', n, ms.toFixed(0) + ' ms', P.Status(), 'heap', (rt.Module.HEAPU8.length / 1048576).toFixed(0) + 'MB', 'read', (bytesRead / 1048576).toFixed(0) + 'MB'); n++; next(); };
+const frame = () => { if (!run) return; const t = performance.now(); try { P.Frame(); } catch (e) { return say('FRAME FAILED', e.stack || e); } const ms = performance.now() - t; times[n % 120] = ms; if (ms > 1000 || n % 6000 === 0) say('frame', n, ms.toFixed(0) + ' ms', P.Status(), 'heap', (rt.Module.HEAPU8.length / 1048576).toFixed(0) + 'MB', 'read', (bytesRead / 1048576).toFixed(0) + 'MB'); n++; next(); };
 function next() { let done = false; const go = () => { if (!done) { done = true; clearTimeout(t); frame(); } }, t = setTimeout(go, 120); requestAnimationFrame(go); }
 function fit(d) { size = d; canvas.width = d.w; canvas.height = d.h; P?.Resize(d.w, d.h, d.scale); }
 onmessage = async ({ data }) => {
   if (data.input) { for (const e of data.input) P?.Input(...e); return; }
   if (data.size) { fit(data.size); return; }
-  if (data.call === 'gpu') return postMessage({ id: data.id, result: draw.stats });
+  if (data.call === 'gpu') return postMessage({ id: data.id, result: { ...draw.stats, frames: n, ms: +(times.reduce((a, b) => a + b, 0) / times.length).toFixed(1), worst: +Math.max(...times).toFixed(0), heapMB: rt.Module.HEAPU8.length >> 20 } });
   if (data.call) { let r; try { r = await P[data.call](...(data.args || [])); } catch (e) { r = 'ERR ' + (e.stack || e); } return postMessage({ id: data.id, result: r }); }
   if ('run' in data) { run = data.run; if (run) frame(); return; }
   try {

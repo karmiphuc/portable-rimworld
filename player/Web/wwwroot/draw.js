@@ -31,7 +31,7 @@ function params(filter, wrap, mips) {
   gl.texParameteri(T, gl.TEXTURE_MIN_FILTER, mips ? (filter === 2 ? gl.LINEAR_MIPMAP_LINEAR : filter ? gl.LINEAR_MIPMAP_NEAREST : gl.NEAREST_MIPMAP_NEAREST) : filter ? gl.LINEAR : gl.NEAREST);
 }
 export function tex(id, level, format, w, h, ptr, n, flags) {
-  let e = textures.get(id); if (!e) { e = { t: gl.createTexture(), bytes: 0 }; textures.set(id, e); stats.textures++; } e.filter = flags & 15; e.wrap = flags >> 4 & 15; e.mips = !!(flags & 256) && ![18, 20].includes(format); if (level === 0) { stats.bytes -= e.bytes; e.bytes = 0; }
+  let e = textures.get(id); if (!e) { e = { t: gl.createTexture(), bytes: 0 }; textures.set(id, e); stats.textures++; } e.filter = flags & 15; e.wrap = flags >> 4 & 15; e.mips = !!(flags & 256) && ![18, 19, 20].includes(format); if (level === 0) { stats.bytes -= e.bytes; e.bytes = 0; }
   gl.bindTexture(gl.TEXTURE_2D, e.t); e.w ||= w; e.h ||= h; if (level === 0) { e.w = w; e.h = h; }
   const src = u8().subarray(ptr, ptr + n), filter = flags & 15, wrap = flags >> 4 & 15, mips = !!(flags & 256), swizzle = !!(flags & 512), levels = flags >>> 16, T = gl.TEXTURE_2D, B = gl.UNSIGNED_BYTE;
   if (levels) { const F = format === 25 ? bptc.COMPRESSED_RGBA_BPTC_UNORM_EXT : format === 10 ? s3tc.COMPRESSED_RGBA_S3TC_DXT1_EXT : s3tc.COMPRESSED_RGBA_S3TC_DXT5_EXT; gl.compressedTexImage2D(T, level, F, w, h, 0, src); gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, levels - 1); e.bytes += n; stats.bytes += n; if (level === 0) params(filter, wrap, true); return; }
@@ -41,10 +41,11 @@ export function tex(id, level, format, w, h, ptr, n, flags) {
   else if (format === 3) gl.texImage2D(T, 0, gl.RGB, w, h, 0, gl.RGB, B, src);
   else if (format === 1 || format === 63) { const px = new Uint8Array(w * h * 4); for (let i = 0; i < w * h; i++) if (format === 1) { px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = 255; px[i * 4 + 3] = src[i]; } else { px[i * 4] = src[i]; px[i * 4 + 3] = 255; } gl.texImage2D(T, 0, gl.RGBA, w, h, 0, gl.RGBA, B, px); }
   else if (format === 18) gl.texImage2D(T, 0, gl.R32F, w, h, 0, gl.RED, gl.FLOAT, new Float32Array(src.slice().buffer));
+  else if (format === 19) gl.texImage2D(T, 0, gl.RG32F, w, h, 0, gl.RG, gl.FLOAT, new Float32Array(src.slice().buffer));
   else if (format === 20) gl.texImage2D(T, 0, gl.RGBA32F, w, h, 0, gl.RGBA, gl.FLOAT, new Float32Array(src.slice().buffer));
   else if (format === 17) gl.texImage2D(T, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, new Uint16Array(src.slice().buffer));
   else { say('texture format not handled', format, w, h); gl.texImage2D(T, 0, gl.RGBA, 1, 1, 0, gl.RGBA, B, new Uint8Array([255, 0, 255, 255])); }
-  const m = mips && ![18, 20].includes(format); if (m) gl.generateMipmap(T); params(filter, wrap, m); e.bytes = m ? bytes * 4 / 3 : bytes; stats.bytes += e.bytes;
+  const m = mips && ![18, 19, 20].includes(format); if (m) gl.generateMipmap(T); params(filter, wrap, m); e.bytes = m ? bytes * 4 / 3 : bytes; stats.bytes += e.bytes;
 }
 export function target(id, w, h, kind = 0) {
   free(id); const F = [[gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, 4], [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, 8], [gl.R16F, gl.RED, gl.HALF_FLOAT, 2]][kind], t = { t: gl.createTexture(), w, h, bytes: w * h * F[3], filter: 1, wrap: 1 };

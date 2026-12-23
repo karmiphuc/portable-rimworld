@@ -42,6 +42,7 @@ public sealed class GameHost
         unity.World.RegisterExecutionOrder(typeof(WorldCameraDriver), -103);
         unity.World.RegisterExecutionOrder(typeof(Root_Entry), -50);
         unity.World.RegisterExecutionOrder(typeof(Root_Play), -20);
+        if (Gpu.Device != null) Atlases.Skip();
         Scenes.Register(unity.World);
     }
     float Scale = 1;
@@ -54,7 +55,7 @@ public sealed class GameHost
         unity.BeginFrame(dt, (float)now);
         Gui?.SendInput();
         unity.Update(dt, (float)now);
-        if (!booted && PlayDataLoader.Loaded && !LongEventHandler.AnyEventNowOrWaiting) { booted = true; unity.Core.App.FireBootCompleted(); Prefs.EdgeScreenScroll = false; Prefs.UIScale = Scale; UI.ApplyUIScale(); }
+        if (!booted && PlayDataLoader.Loaded && !LongEventHandler.AnyEventNowOrWaiting) { booted = true; if (Gpu.Device != null) Atlases.Drop(); unity.Core.App.FireBootCompleted(); Prefs.EdgeScreenScroll = false; Prefs.UIScale = Scale; UI.ApplyUIScale(); }
         AudioListener.SyncToBackend(); AudioBackend.Current?.Update();
         if (Gui != null) { Textures.Collect(); bool scene = false; try { scene = meshes!.Frame(Screen.width, Screen.height); } catch (Exception e) { Console.WriteLine("[map] " + e); } Gpu.To(0, Color.black); if (scene) { Meshes.Show(Screen.width, Screen.height); Gui.Seal(); } Gui.Draw(); Gpu.Flush(); }
         UnityEngine.InputSystem.InputSystem.BeginFrame();

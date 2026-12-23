@@ -60,7 +60,7 @@ public static unsafe class Textures
     static readonly Queue<int> gone = new();
     static readonly ConditionalWeakTable<object, Entry> known = new();
     static int next = 1; public static int Frame; public static int Loaded; public static long Pixels;
-    public const int White = 0, Glyphs = -1, Black = -2, Gray = -3;
+    public static int Largest = 2048; public const int White = 0, Glyphs = -1, Black = -2, Gray = -3;
     public static void Release(UnityEngine.RenderTexture rt) { if (rt.CoreTexture is { } c && known.TryGetValue(c, out var e) && e.IsTarget && e.W > 0) { Gpu.Device?.Free(e.Id); e.W = e.H = 0; } }
     public static void Collect() { Frame++; lock (gone) while (gone.TryDequeue(out var id)) { Gpu.Device?.Free(id); } }
     static Entry For(object o) => known.GetValue(o, static _ => new Entry { Id = next++ });
@@ -92,9 +92,10 @@ public static unsafe class Textures
         try { c = d.EnsureCpuData(); } catch (Exception x) { Console.WriteLine($"[texture] {d.Name}: {x.Message}"); }
         if (c is null || !c.HasData) { byte* none = stackalloc byte[4]; Gpu.Device!.Texture(e.Id, 0, 4, 1, 1, none, 4, 0); return; }
         var sw = c.Swizzle; int flags = (int)d.filterMode | ((int)d.wrapMode << 4) | (d.MipCount > 1 ? 256 : 0) | (sw.IsIdentity ? 0 : 512);
-        int count = Gpu.Device!.Compressed && c.Format is LoadedTextureFormat.Bc7 or LoadedTextureFormat.Dxt1 or LoadedTextureFormat.Dxt5 ? c.Levels.Length : 1;
+        int top = 0; while (top + 1 < c.Levels.Length && Math.Max(c.Width >> top, c.Height >> top) > Largest) top++;
+        int count = Gpu.Device!.Compressed && c.Format is LoadedTextureFormat.Bc7 or LoadedTextureFormat.Dxt1 or LoadedTextureFormat.Dxt5 ? c.Levels.Length - top : 1;
         if (count > 1) flags |= count << 16;
-        for (int i = 0; i < count; i++) fixed (byte* p = c.Levels[i]) Gpu.Device.Texture(e.Id, i, (int)c.Format, Math.Max(1, c.Width >> i), Math.Max(1, c.Height >> i), p, c.Levels[i].Length, flags);
+        for (int i = 0; i < count; i++) fixed (byte* p = c.Levels[i + top]) Gpu.Device.Texture(e.Id, i, (int)c.Format, Math.Max(1, c.Width >> i + top), Math.Max(1, c.Height >> i + top), p, c.Levels[i + top].Length, flags);
         e.Sum = Sum(d); Loaded++; Pixels += (long)c.Width * c.Height;
         if (!had && d.SourcePath != null) c.Release();
     }
