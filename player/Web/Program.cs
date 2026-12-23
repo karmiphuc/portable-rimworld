@@ -11,7 +11,7 @@ public static partial class Program
         CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
         AssemblyLoadContext.Default.Resolving += (c, n) => { var p = Path.Combine(game, n.Name + ".dll"); if (File.Exists(p)) return c.LoadFromAssemblyPath(p); Console.WriteLine($"[missing assembly] {n.Name}"); return null; };
         var seen = new HashSet<string>(); bool inside = false;
-        AppDomain.CurrentDomain.FirstChanceException += (_, e) => { if (inside) return; inside = true; try { var x = e.Exception; var t = x.GetType().Name + ": " + x.Message + "\n" + string.Join("\n", (x.StackTrace ?? "").Split('\n').Take(5)); if (x is not DirectoryNotFoundException && seen.Count < 60 && seen.Add(t)) Console.WriteLine("[first] " + t); } catch { } finally { inside = false; } };
+        AppDomain.CurrentDomain.FirstChanceException += (_, e) => { if (inside) return; inside = true; try { var x = e.Exception; var t = x.GetType().Name + ": " + x.Message + "\n" + string.Join("\n", (string.IsNullOrEmpty(x.StackTrace) ? string.Join("\n", Environment.StackTrace.Split((char)10).Skip(4)) : x.StackTrace).Split('\n').Take(5)); if (x is not DirectoryNotFoundException && seen.Count < 60 && seen.Add(t)) Console.WriteLine("[first] " + t); } catch { } finally { inside = false; } };
         InlineThreads.Install(); Gpu.Device = new WebGpu();
         Start(game, save);
     }
@@ -33,10 +33,18 @@ public static partial class Program
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static byte[] Font(int i) => Gui.FontFile(host!.DataPath, i == 0 ? "Calibri_tiny.TTF" : "Arial_medium.ttf");
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void Resize(int w, int h, double scale) => host!.Resize(w, h, (float)scale);
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void Input(int kind, double x, double y, double a, double b) => Touch.Add(kind, (float)x, (float)y, (float)a, (float)b);
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static bool Typing() => Gui.WantsText;
+    static int savedAt = -9999;
+    /// Saves when the app goes to the background, because iPadOS may close it at any time after that.
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static string SaveNow()
+    {
+        if (Verse.Current.ProgramState != Verse.ProgramState.Playing || Verse.LongEventHandler.AnyEventNowOrWaiting || Verse.GameDataSaveLoader.SavingIsTemporarilyDisabled) return "nothing to save";
+        int now = Verse.Find.TickManager.TicksGame; if (now == savedAt) return "already saved"; var t = Stopwatch.StartNew(); var info = Verse.Current.Game.Info; Verse.GameDataSaveLoader.SaveGame(info.permadeathMode ? info.permadeathModeUniqueName : "Autosave-iPad"); savedAt = now; return $"saved in {t.ElapsedMilliseconds} ms";
+    }
     [JSExport] internal static void Trace() => InlineThreads.Trace = true;
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void Verbose() => Verse.Prefs.LogVerbose = true;
     [JSExport] internal static void LoadOnly(string path) { var a = System.Reflection.Assembly.LoadFrom(path); Console.WriteLine(a.GetTypes().Length + " types"); }
-    [MethodImpl(MethodImplOptions.NoInlining)] static void Start(string game, string save) { host = new GameHost(game, save, []); UnityEngine.Application.logMessageReceivedThreaded += (m, s, t) => Console.WriteLine($"[{t}] {m[..Math.Min(600, m.Length)]}"); }
+    [MethodImpl(MethodImplOptions.NoInlining)] static void Start(string game, string save) { GameHost.Speaker = new WebSpeaker(); host = new GameHost(game, save, []); UnityEngine.Application.logMessageReceivedThreaded += (m, s, t) => Console.WriteLine($"[{t}] {m[..Math.Min(600, m.Length)]}"); }
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void Frame() => host!.Frame();
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static string Status() =>
         $"loaded={Verse.PlayDataLoader.Loaded} busy={Verse.LongEventHandler.AnyEventNowOrWaiting} state={Verse.Current.ProgramState} managed={GC.GetTotalMemory(false) / 1048576}MB t={clock.ElapsedMilliseconds}";

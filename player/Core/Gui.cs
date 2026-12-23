@@ -35,6 +35,7 @@ public sealed class Gui : IGuiBackend
         static bool Down(KeyCode x, KeyCode y) => RawKeys.GetKey(x) || RawKeys.GetKey(y);
     }
     static Vector2 Pointer() { var p = Input.mousePosition; return new(p.x, Screen.height - 1f - p.y); }
+    public static bool WantsText => TextFocus.CapturesText;
     public void SendInput()
     {
         if (!hooked && UnityEngine.InputSystem.Keyboard.current is { } kb) { kb.onTextInput += typed.Add; hooked = true; }

@@ -43,7 +43,7 @@ static class Scenes
     static void Entry()
     {
         NewCamera(CameraClearFlags.Color).backgroundColor = Color.clear;
-        new GameObject("GameRoot").AddComponent<Root_Entry>();
+        var root = new GameObject("GameRoot"); root.AddComponent<RimWorld.LatestVersionGetter>(); root.AddComponent<Root_Entry>();
     }
     static void Play()
     {
@@ -56,6 +56,6 @@ static class Scenes
         cam.gameObject.AddComponent<CameraDriver>();
         cam.gameObject.AddComponent<ColorCorrectionCurves>();
         var sub = new GameObject("Subcameras"); sub.transform.rotation = down; sub.AddComponent<SubcameraDriver>();
-        new GameObject("GameRoot").AddComponent<Root_Play>();
+        var root = new GameObject("GameRoot"); root.AddComponent<RimWorld.LatestVersionGetter>(); root.AddComponent<Root_Play>();
     }
 }

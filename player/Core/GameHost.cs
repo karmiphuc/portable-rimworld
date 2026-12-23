@@ -19,12 +19,13 @@ public sealed class GameHost
     readonly UnityRuntime unity;
     readonly Stopwatch clock = Stopwatch.StartNew();
     double last; bool booted;
+    public static ISpeaker? Speaker;
     public readonly Gui? Gui; readonly Meshes? meshes;
     public string DataPath => unity.App.DataPath;
     public GameHost(string gameDir, string saveDir, string[] args)
     {
         Directory.CreateDirectory(saveDir);
-        AudioBackend.Current = new QuietAudio();
+        AudioBackend.Current = Speaker is { } sp ? new Sound(sp) : new QuietAudio();
         AudioBackend.Current.Initialize(true);
         var core = new WaylithRuntime();
         unity = new UnityRuntime(core);
@@ -55,7 +56,7 @@ public sealed class GameHost
         unity.BeginFrame(dt, (float)now);
         Gui?.SendInput();
         unity.Update(dt, (float)now);
-        if (!booted && PlayDataLoader.Loaded && !LongEventHandler.AnyEventNowOrWaiting) { booted = true; if (Gpu.Device != null) Atlases.Drop(); unity.Core.App.FireBootCompleted(); Prefs.EdgeScreenScroll = false; Prefs.UIScale = Scale; UI.ApplyUIScale(); }
+        if (!booted && PlayDataLoader.Loaded && !LongEventHandler.AnyEventNowOrWaiting) { booted = true; string noSteam = "SteamClientMissing".Translate(); foreach (var d in Find.WindowStack.Windows.OfType<Dialog_MessageBox>().Where(d => (string)d.text == noSteam).ToList()) d.Close(false); if (Gpu.Device != null) Atlases.Drop(); unity.Core.App.FireBootCompleted(); Prefs.EdgeScreenScroll = false; Prefs.UIScale = Scale; UI.ApplyUIScale(); }
         AudioListener.SyncToBackend(); AudioBackend.Current?.Update();
         if (Gui != null) { Textures.Collect(); bool scene = false; try { scene = meshes!.Frame(Screen.width, Screen.height); } catch (Exception e) { Console.WriteLine("[map] " + e); } Gpu.To(0, Color.black); if (scene) { Meshes.Show(Screen.width, Screen.height); Gui.Seal(); } Gui.Draw(); Gpu.Flush(); }
         UnityEngine.InputSystem.InputSystem.BeginFrame();

@@ -1,17 +1,35 @@
 // Keeps the player's own files on the device: one pack file plus an index, in the browser's private storage.
 import { needed } from './needed.js';
-const dir = () => navigator.storage.getDirectory();
-export async function readIndex() {
-  try { const f = await (await (await dir()).getFileHandle('game.json')).getFile(); return JSON.parse(await f.text()); } catch { return null; }
+const dir = () => navigator.storage.getDirectory(), MAGIC = 'OWNPACK1', must = ['Assembly-CSharp.dll', 'UnityStubs.dll', 'Waylith.dll', 'Assets.zip', 'Version.txt'];
+export async function readIndex() { try { return JSON.parse(await (await (await (await dir()).getFileHandle('game.json')).getFile()).text()); } catch { return null; } }
+/// Picks what is needed out of a chosen folder. Returns files with paths relative to the game folder.
+export function fromFolder(list) {
+  const all = [...list].map(f => [f.webkitRelativePath || f.name, f]), v = all.filter(([p]) => /(^|\/)Version\.txt$/.test(p) && all.some(([q]) => q === p.replace(/Version\.txt$/, 'Assembly-CSharp.dll'))).sort((a, b) => a[0].length - b[0].length)[0];
+  if (!v) throw new Error('That is not a RimWorld folder. Choose the folder that contains Assembly-CSharp.dll and Data.');
+  const base = v[0].slice(0, -'Version.txt'.length); return all.filter(([p]) => p.startsWith(base)).map(([p, f]) => ({ path: p.slice(base.length), size: f.size, blob: f }));
 }
-/// files: [{ path, size, blob: () => Promise<Blob> }]. The index is written last, so a broken import is never taken for a good one.
-export async function writePack(files, { expansions = [], onProgress = () => {} } = {}) {
-  const keep = files.filter(f => needed(f.path, { expansions })), total = keep.reduce((a, f) => a + f.size, 0), d = await dir();
-  for (const must of ['Assembly-CSharp.dll', 'UnityStubs.dll', 'Waylith.dll', 'Assets.zip', 'Version.txt']) if (!keep.some(f => f.path === must)) throw new Error(`${must} is missing. Choose the whole RimWorld folder.`);
-  await d.removeEntry('game.json').catch(() => {});
-  const out = await (await d.getFileHandle('game.pack', { create: true })).createWritable(), index = []; let at = 0;
-  for (const f of keep) { const b = await f.blob(); if (b.size !== f.size) throw new Error(`${f.path} could not be read completely.`); await out.write(b); index.push([f.path, at, f.size]); at += f.size; onProgress(at, total, f.path); }
-  await out.close();
-  const j = await (await d.getFileHandle('game.json', { create: true })).createWritable(); await j.write(JSON.stringify({ total, expansions, files: index })); await j.close();
+export const extras = files => [...new Set(files.map(f => /^Data\/([^/]+)\/Assets\.zip$/.exec(f.path)?.[1]).filter(n => n && n !== 'Core'))].sort();
+export function choose(files, expansions) { const keep = files.filter(f => needed(f.path, { expansions })); for (const m of must) if (!keep.some(f => f.path === m)) throw new Error(`${m} is missing. Choose the whole RimWorld folder.`); return keep; }
+/// One file holding everything, for carrying to the iPad.
+export function bundle(files, expansions) {
+  const keep = choose(files, expansions), j = new TextEncoder().encode(JSON.stringify({ expansions, files: keep.map(f => [f.path, f.size]) })), n = new Uint8Array(4); new DataView(n.buffer).setUint32(0, j.length, true);
+  return new Blob([MAGIC, n, j, ...keep.map(f => f.blob)], { type: 'application/octet-stream' });
+}
+export async function openBundle(file) {
+  const h = new Uint8Array(await file.slice(0, 12).arrayBuffer()); if (new TextDecoder().decode(h.subarray(0, 8)) !== MAGIC) throw new Error('That is not a game pack made by this app.');
+  const n = new DataView(h.buffer).getUint32(8, true); if (n > 4e6) throw new Error('The game pack is damaged.'); const j = JSON.parse(await file.slice(12, 12 + n).text()); let at = 12 + n; const files = j.files.map(([path, size]) => { const blob = file.slice(at, at + size); at += size; return { path, size, blob }; });
+  if (at !== file.size) throw new Error('The game pack is incomplete. Copy it again.'); return { expansions: j.expansions, files };
+}
+/// Worker only. The index is written last, so a broken import is never taken for a good one.
+export async function writePack(files, expansions, progress = () => {}) {
+  const keep = choose(files, expansions), total = keep.reduce((a, f) => a + f.size, 0), d = await dir(); await d.removeEntry('game.json').catch(() => {});
+  const { quota = 0, usage = 0 } = await navigator.storage.estimate?.() ?? {}; const old = await d.getFileHandle('game.pack').then(h => h.getFile()).then(f => f.size, () => 0); if (quota && quota - usage + old < total * 1.05) throw new Error(`Not enough free space: ${(total / 1048576).toFixed(0)} MB is needed.`);
+  const out = await (await d.getFileHandle('game.pack', { create: true })).createSyncAccessHandle(), index = []; let at = 0;
+  try {
+    out.truncate(0);
+    for (const f of keep) { const b = typeof f.blob === 'function' ? await f.blob() : f.blob; if (b.size !== f.size) throw new Error(`${f.path} could not be read completely.`); for (let p = 0; p < f.size; p += 8 << 20) { const c = new Uint8Array(await b.slice(p, p + (8 << 20)).arrayBuffer()); if (out.write(c, { at: at + p }) !== c.length) throw new Error('The device ran out of space.'); } index.push([f.path, at, f.size]); at += f.size; progress(at, total); }
+    out.flush();
+  } finally { out.close(); }
+  const j = new TextEncoder().encode(JSON.stringify({ total, expansions, files: index })), o = await (await d.getFileHandle('game.json', { create: true })).createSyncAccessHandle(); try { o.truncate(0); o.write(j, { at: 0 }); o.flush(); } finally { o.close(); }
   return { count: index.length, total };
 }

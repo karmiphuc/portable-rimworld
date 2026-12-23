@@ -1,5 +1,5 @@
 // WebGL2 drawing for the player: interface quads, glyph sheet, textures and map meshes.
-import { decode } from './bc.js';
+import { decode, shrink } from './bc.js';
 import { translate } from './glsl.js';
 let gl, rt, canvas, say = () => {}, bptc, s3tc;
 const textures = new Map(), targets = new Map(), meshes = new Map(); let white, black, gray, sheet, progQuad, vaoQuad, quadBuf, quadIdx, quadCap = 0, cur = 0, curW = 1, curH = 1;
@@ -9,11 +9,12 @@ export function program(vs, fs) {
   const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const o = gl.createShader(t); gl.shaderSource(o, '#version 300 es\nprecision highp float;\nprecision highp int;\n' + s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS) && !gl.isContextLost()) say('SHADER', gl.getShaderInfoLog(o), s.slice(0, 200)); gl.attachShader(p, o); }
   gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) say('LINK', gl.getProgramInfoLog(p)); const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i).name; u[a.replace('[0]', '')] = gl.getUniformLocation(p, a); } return { p, u };
 }
-export function setup(c, runtime, log) {
+export function setup(c, runtime, log, bc = true) {
   canvas = c; rt = runtime; say = log; gl = c.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
   if (!gl) throw new Error('This browser has no WebGL2.');
   c.addEventListener('webglcontextlost', () => { stats.lost = true; say('graphics context lost'); });
   bptc = gl.getExtension('EXT_texture_compression_bptc'); s3tc = gl.getExtension('WEBGL_compressed_texture_s3tc'); gl.getExtension('OES_texture_float_linear'); gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'); gl.getExtension('EXT_float_blend');
+  if (!bc) bptc = s3tc = null;
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.pixelStorei(gl.PACK_ALIGNMENT, 1);
   white = make(gl.RGBA, 1, 1, new Uint8Array([255, 255, 255, 255]));
   black = make(gl.RGBA, 1, 1, new Uint8Array([0, 0, 0, 255])); gray = make(gl.RGBA, 1, 1, new Uint8Array([128, 128, 128, 255])); valueBuf = gl.createBuffer(); gl.vertexAttrib4f(1, 0, 1, 0, 0); gl.vertexAttrib4f(3, 1, 1, 1, 1); for (let i = 4; i < 12; i++) gl.vertexAttrib4f(i, 0, 0, 0, 0);
@@ -36,7 +37,8 @@ export function tex(id, level, format, w, h, ptr, n, flags) {
   const src = u8().subarray(ptr, ptr + n), filter = flags & 15, wrap = flags >> 4 & 15, mips = !!(flags & 256), swizzle = !!(flags & 512), levels = flags >>> 16, T = gl.TEXTURE_2D, B = gl.UNSIGNED_BYTE;
   if (levels) { const F = format === 25 ? bptc.COMPRESSED_RGBA_BPTC_UNORM_EXT : format === 10 ? s3tc.COMPRESSED_RGBA_S3TC_DXT1_EXT : s3tc.COMPRESSED_RGBA_S3TC_DXT5_EXT; gl.compressedTexImage2D(T, level, F, w, h, 0, src); gl.texParameteri(T, gl.TEXTURE_MAX_LEVEL, levels - 1); e.bytes += n; stats.bytes += n; if (level === 0) params(filter, wrap, true); return; }
   let bytes = w * h * 4;
-  if ([10, 12, 25, 26, 27].includes(format)) { const px = decode(format, w, h, src); if (format === 26 && swizzle) { const one = new Uint8Array(w * h); for (let i = 0; i < one.length; i++) one[i] = px[i * 4]; gl.texImage2D(T, 0, gl.LUMINANCE, w, h, 0, gl.LUMINANCE, B, one); bytes = w * h; } else gl.texImage2D(T, 0, gl.RGBA, w, h, 0, gl.RGBA, B, px); }
+  if ([10, 12, 25].includes(format) && Math.max(w, h) > 2560) { const r = shrink(format, w, h, src, Math.max(w, h) > 5120 ? 4 : 2); gl.texImage2D(T, 0, gl.RGBA, r.w, r.h, 0, gl.RGBA, B, r.px); bytes = r.w * r.h * 4; }
+  else if ([10, 12, 25, 26, 27].includes(format)) { const px = decode(format, w, h, src); if (format === 26 && swizzle) { const one = new Uint8Array(w * h); for (let i = 0; i < one.length; i++) one[i] = px[i * 4]; gl.texImage2D(T, 0, gl.LUMINANCE, w, h, 0, gl.LUMINANCE, B, one); bytes = w * h; } else gl.texImage2D(T, 0, gl.RGBA, w, h, 0, gl.RGBA, B, px); }
   else if (format === 4) gl.texImage2D(T, 0, gl.RGBA, w, h, 0, gl.RGBA, B, src);
   else if (format === 3) gl.texImage2D(T, 0, gl.RGB, w, h, 0, gl.RGB, B, src);
   else if (format === 1 || format === 63) { const px = new Uint8Array(w * h * 4); for (let i = 0; i < w * h; i++) if (format === 1) { px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = 255; px[i * 4 + 3] = src[i]; } else { px[i * 4] = src[i]; px[i * 4 + 3] = 255; } gl.texImage2D(T, 0, gl.RGBA, w, h, 0, gl.RGBA, B, px); }

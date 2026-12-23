@@ -50,3 +50,12 @@ export function decode(format, w, h, s) {
   if (pw === w && bh * 4 === h) return new Uint8Array(out.buffer);
   const cut = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) cut.set(out.subarray(y * stride, y * stride + w * 4), y * w * 4); return cut;
 }
+/// Decodes to a picture k times smaller (k = 2 or 4), for backdrops far larger than any screen.
+export function shrink(format, w, h, s, k) {
+  const bw = (w + 3) >> 2, bh = (h + 3) >> 2, W = Math.max(1, Math.floor(w / k)), H = Math.max(1, Math.floor(h / k)), out = new Uint8Array(W * H * 4), px = new Uint8ClampedArray(64), size = format === 10 ? 8 : 16, n = 4 / k, area = k * k;
+  for (let y = 0, at = 0; y < bh; y++) for (let x = 0; x < bw; x++, at += size) {
+    if (format === 25) bc7(s, at, px, 0, 16); else if (format === 10) color(s, at, px, 0, 16, true); else { color(s, at + 8, px, 0, 16, false); single(s, at, px, 0, 16, 3); }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const X = x * n + i, Y = y * n + j; if (X >= W || Y >= H) continue; const o = (Y * W + X) * 4; for (let c = 0; c < 4; c++) { let t = 0; for (let b = 0; b < k; b++) for (let a = 0; a < k; a++) t += px[((j * k + b) * 4 + i * k + a) * 4 + c]; out[o + c] = t / area; } }
+  }
+  return { px: out, w: W, h: H };
+}
