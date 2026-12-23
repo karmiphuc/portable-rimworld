@@ -5,6 +5,7 @@ using UnityEngine.SceneManagement;
 using UnityStubs;
 using Verse;
 using Waylith;
+using Waylith.Rendering;
 using Waylith.Assets;
 using Waylith.Audio;
 using Waylith.Runtime;
@@ -17,7 +18,9 @@ public sealed class GameHost
     sealed class Switches(string[] args) : ICommandLine { public string[] Args => args; }
     readonly UnityRuntime unity;
     readonly Stopwatch clock = Stopwatch.StartNew();
-    double last;
+    double last; bool booted;
+    public readonly Gui? Gui;
+    public string DataPath => unity.App.DataPath;
     public GameHost(string gameDir, string saveDir, string[] args)
     {
         Directory.CreateDirectory(saveDir);
@@ -33,17 +36,26 @@ public sealed class GameHost
         unity.ConfigureScreenWindow(1366, 1024);
         if (AssetPackBoot.Open(unity.App.DataPath, new Switches(args), Path.Combine(gameDir, "Assets.zip")) is null)
             throw new InvalidOperationException("Assets.zip could not be read from the imported files.");
+        if (Gpu.Device != null) UnityStubs.Gui.GuiBackend.Current = Gui = new Gui(unity.App.DataPath);
         unity.World.RegisterExecutionOrder(typeof(CameraDriver), -103);
         unity.World.RegisterExecutionOrder(typeof(WorldCameraDriver), -103);
         unity.World.RegisterExecutionOrder(typeof(Root_Entry), -50);
         unity.World.RegisterExecutionOrder(typeof(Root_Play), -20);
         Scenes.Register(unity.World);
     }
+    float Scale = 1;
+    public void Resize(int width, int height, float scale) { Scale = scale; if (booted) Prefs.UIScale = scale; unity.ConfigureScreen(width, height); unity.ConfigureScreenWindow(width, height); }
     public void Frame()
     {
         double now = clock.Elapsed.TotalSeconds; float dt = (float)Math.Min(now - last, 0.25); last = now;
-        EndOfFrame.Run(); FrameStart.Run();
+        MeshDrawSubmission.ClearFrameSubmissions();
+        EndOfFrame.Run(); FrameStart.Run(); Touch.Feed();
         unity.BeginFrame(dt, (float)now);
+        Gui?.SendInput();
         unity.Update(dt, (float)now);
+        if (!booted && PlayDataLoader.Loaded && !LongEventHandler.AnyEventNowOrWaiting) { booted = true; unity.Core.App.FireBootCompleted(); Prefs.EdgeScreenScroll = false; Prefs.UIScale = Scale; UI.ApplyUIScale(); }
+        AudioListener.SyncToBackend(); AudioBackend.Current?.Update();
+        if (Gui != null) { Textures.Collect(); Gpu.To(0, Color.black); Gui.Draw(); Gpu.Flush(); }
+        UnityEngine.InputSystem.InputSystem.BeginFrame();
     }
 }

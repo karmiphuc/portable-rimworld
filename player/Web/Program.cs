@@ -12,7 +12,7 @@ public static partial class Program
         AssemblyLoadContext.Default.Resolving += (c, n) => { var p = Path.Combine(game, n.Name + ".dll"); if (File.Exists(p)) return c.LoadFromAssemblyPath(p); Console.WriteLine($"[missing assembly] {n.Name}"); return null; };
         var seen = new HashSet<string>(); bool inside = false;
         AppDomain.CurrentDomain.FirstChanceException += (_, e) => { if (inside) return; inside = true; try { var x = e.Exception; var t = x.GetType().Name + ": " + x.Message + "\n" + string.Join("\n", (x.StackTrace ?? "").Split('\n').Take(5)); if (x is not DirectoryNotFoundException && seen.Count < 60 && seen.Add(t)) Console.WriteLine("[first] " + t); } catch { } finally { inside = false; } };
-        InlineThreads.Install();
+        InlineThreads.Install(); Gpu.Device = new WebGpu();
         Start(game, save);
     }
     [JSExport] internal static string Clean(string step) { var t = clock.ElapsedMilliseconds; GC.Collect(); GC.WaitForPendingFinalizers(); return $"clean after {step}: ok, {GC.GetTotalMemory(false) / 1048576} MB, {clock.ElapsedMilliseconds - t} ms"; }
@@ -30,6 +30,9 @@ public static partial class Program
         for (int i = 0; i < n; i++) { double a = t.Elapsed.TotalMilliseconds; tm.DoSingleTick(); worst = Math.Max(worst, t.Elapsed.TotalMilliseconds - a); }
         return $"{n} ticks, {t.Elapsed.TotalMilliseconds / n:F2} ms each, worst {worst:F0} ms; game tick {tm.TicksGame}; map {map.Size}; colonists {map.mapPawns.FreeColonistsSpawnedCount} [{string.Join(", ", map.mapPawns.FreeColonistsSpawned.Select(p => p.CurJob?.def.defName))}]; things {map.listerThings.AllThings.Count}; {Status()}";
     }
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static byte[] Font(int i) => Gui.FontFile(host!.DataPath, i == 0 ? "Calibri_tiny.TTF" : "Arial_medium.ttf");
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void Resize(int w, int h, double scale) => host!.Resize(w, h, (float)scale);
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void Input(int kind, double x, double y, double a, double b) => Touch.Add(kind, (float)x, (float)y, (float)a, (float)b);
     [JSExport] internal static void Trace() => InlineThreads.Trace = true;
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void Verbose() => Verse.Prefs.LogVerbose = true;
     [JSExport] internal static void LoadOnly(string path) { var a = System.Reflection.Assembly.LoadFrom(path); Console.WriteLine(a.GetTypes().Length + " types"); }

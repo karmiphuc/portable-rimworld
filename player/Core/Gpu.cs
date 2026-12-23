@@ -1,0 +1,94 @@
+using System.Runtime.CompilerServices; using System.Runtime.InteropServices;
+using Waylith.Rendering;
+using Waylith.Graphics.Textures;
+namespace Player;
+/// What the drawing side must provide. The browser build implements it with WebGL.
+public unsafe interface IGpu
+{
+    bool Compressed { get; }
+    void Texture(int id, int level, int format, int width, int height, byte* data, int length, int flags);
+    void Target(int id, int width, int height);
+    void Free(int id);
+    void Mesh(int id, float* vertices, int vertexCount, uint* indices, int indexCount);
+    void FreeMesh(int id);
+    void Run(int* commands, int commandCount, byte* quads, int quadBytes, float* values, int valueCount);
+    bool Read(int target, int x, int y, int width, int height, byte* rgba);
+    void Glyph(int font, int style, float pixels, int codePoint, float* result);
+}
+/// Collects a frame's drawing and hands it over in one call.
+public static unsafe class Gpu
+{
+    public static IGpu? Device;
+    public const int Quads = 1, SetTarget = 2, DrawMesh = 3, Copy = 4;
+    public static int Position => cmdN;
+    static int[] cmd = GC.AllocateUninitializedArray<int>(1 << 14, true); static int cmdN;
+    static float[] val = GC.AllocateUninitializedArray<float>(1 << 14, true); static int valN;
+    static Vertex[] quads = GC.AllocateUninitializedArray<Vertex>(1 << 14, true); static int vertN;
+    public static int DrawCalls, QuadCount;
+    [StructLayout(LayoutKind.Sequential)] public struct Vertex { public float X, Y, U, V; public uint Color; }
+    static T[] Grow<T>(T[] a, int need) { if (need <= a.Length) return a; var b = GC.AllocateUninitializedArray<T>(Math.Max(need, a.Length * 2), true); Array.Copy(a, b, a.Length); return b; }
+    public static Span<int> Command(int n) { cmd = Grow(cmd, cmdN + n); var s = cmd.AsSpan(cmdN, n); cmdN += n; DrawCalls++; return s; }
+    public static Span<float> Values(int n, out int at) { val = Grow(val, valN + n); at = valN; valN += n; return val.AsSpan(at, n); }
+    public static Span<Vertex> Quad(out int index) { quads = Grow(quads, vertN + 4); index = vertN / 4; var s = quads.AsSpan(vertN, 4); vertN += 4; return s; }
+    /// Lengthens the last quad run when nothing else was drawn since.
+    public static bool Extend(int open, int index)
+    {
+        if (open != cmdN - 9 || cmd[open] != Quads || cmd[open + 3] + cmd[open + 4] != index) return false; cmd[open + 4]++; return true;
+    }
+    /// A quad kind that paints two colours through a mask picture. Numbers from 16 up index the pairs sent along in the values.
+    public static int Masked(int mask, uint second) { Values(2, out int at)[0] = mask; val[at + 1] = BitConverter.UInt32BitsToSingle(second); return 16 + at; }
+    public static void To(int target, UnityEngine.Color? clear)
+    {
+        var v = Values(4, out int at); var q = clear ?? default; v[0] = q.r; v[1] = q.g; v[2] = q.b; v[3] = q.a; var s = Command(4); s[0] = SetTarget; s[1] = target; s[2] = clear is null ? 0 : 1; s[3] = at;
+    }
+    public static void Flush()
+    {
+        if (Device != null && cmdN > 0) fixed (int* c = cmd) fixed (Vertex* q = quads) fixed (float* v = val) Device.Run(c, cmdN, (byte*)q, vertN * sizeof(Vertex), v, valN);
+        QuadCount = vertN / 4; cmdN = vertN = valN = 0; DrawCalls = 0;
+    }
+}
+/// Gives every texture that is actually drawn an id on the drawing side, and loads its pixels at that moment.
+public static unsafe class Textures
+{
+    sealed class Entry { public int Id; public bool Ready; public int Check = -1; public long Sum; public int W, H; ~Entry() { lock (gone) gone.Enqueue(Id); } }
+    static readonly Queue<int> gone = new();
+    static readonly ConditionalWeakTable<object, Entry> known = new();
+    static int next = 1; public static int Frame; public static int Loaded; public static long Pixels;
+    public const int White = 0, Glyphs = -1;
+    public static void Collect() { Frame++; lock (gone) while (gone.TryDequeue(out var id)) { Gpu.Device?.Free(id); } }
+    static Entry For(object o) => known.GetValue(o, static _ => new Entry { Id = next++ });
+    public static int Id(UnityEngine.Texture? t)
+    {
+        if (t is UnityEngine.RenderTexture rt) return Target(rt);
+        return t is null ? White : Id(t.CoreTexture);
+    }
+    public static int Target(UnityEngine.RenderTexture rt)
+    {
+        var e = For(rt); if (e.W != rt.width || e.H != rt.height) { e.W = rt.width; e.H = rt.height; Gpu.Device!.Target(e.Id, e.W, e.H); } return e.Id;
+    }
+    public static int Id(Texture? t)
+    {
+        if (t is null) return White;
+        var e = For(t); if (t is not Texture2D d) return e.Id;
+        if (!e.Ready) { Load(d, e); return e.Id; }
+        if (d.SourcePath == null && Frame - e.Check > 10) { e.Check = Frame; var s = Sum(d); if (s != e.Sum) Load(d, e); } // pictures the game paints itself
+        return e.Id;
+    }
+    static long Sum(Texture2D d)
+    {
+        var c = d.CpuData; if (c is null || !c.HasData) return 0; var b = c.Levels[0]; long h = b.Length * 31L + d.width; int step = Math.Max(1, b.Length / 8 / 512);
+        fixed (byte* p = b) { var q = (long*)p; for (int i = 0; i < b.Length / 8; i += step) h = h * 1099511628211 ^ q[i]; } return h;
+    }
+    static void Load(Texture2D d, Entry e)
+    {
+        e.Ready = true; e.Check = Frame; bool had = d.CpuData?.HasData ?? false; TexturePixelData? c = null;
+        try { c = d.EnsureCpuData(); } catch (Exception x) { Console.WriteLine($"[texture] {d.Name}: {x.Message}"); }
+        if (c is null || !c.HasData) { byte* none = stackalloc byte[4]; Gpu.Device!.Texture(e.Id, 0, 4, 1, 1, none, 4, 0); return; }
+        var sw = c.Swizzle; int flags = (int)d.filterMode | ((int)d.wrapMode << 4) | (d.MipCount > 1 ? 256 : 0) | (sw.IsIdentity ? 0 : 512);
+        int count = Gpu.Device!.Compressed && c.Format is LoadedTextureFormat.Bc7 or LoadedTextureFormat.Dxt1 or LoadedTextureFormat.Dxt5 ? c.Levels.Length : 1;
+        if (count > 1) flags |= count << 16;
+        for (int i = 0; i < count; i++) fixed (byte* p = c.Levels[i]) Gpu.Device.Texture(e.Id, i, (int)c.Format, Math.Max(1, c.Width >> i), Math.Max(1, c.Height >> i), p, c.Levels[i].Length, flags);
+        e.Sum = Sum(d); Loaded++; Pixels += (long)c.Width * c.Height;
+        if (!had && d.SourcePath != null) c.Release();
+    }
+}
