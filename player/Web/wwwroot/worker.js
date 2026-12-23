@@ -6,7 +6,8 @@ self.addEventListener('unhandledrejection', e => say('REJECTED', e.reason?.stack
 let P, rt, run = true, n = 0, bytesRead = 0;
 async function mount(FS) {
   const d = await navigator.storage.getDirectory(), index = JSON.parse(await (await (await d.getFileHandle('game.json')).getFile()).text());
-  const pack = await (await d.getFileHandle('game.pack')).createSyncAccessHandle(), dirs = new Set();
+  const file = await d.getFileHandle('game.pack'), dirs = new Set(); let pack;
+  for (let i = 0; !pack; i++) try { pack = await file.createSyncAccessHandle(); } catch (e) { if (i > 40) throw new Error('The game is still open in another tab. Close it and try again.'); await new Promise(r => setTimeout(r, 250)); }
   for (const [path, at, size] of index.files) {
     const full = '/game/' + path, parent = full.slice(0, full.lastIndexOf('/'));
     if (!dirs.has(parent)) { FS.mkdirTree(parent); dirs.add(parent); }
@@ -25,6 +26,6 @@ onmessage = async ({ data }) => {
   try {
     rt = await dotnet.create(); P = (await rt.getAssemblyExports('Web.dll')).Player.Program; say('runtime ready');
     say('Module.FS functions:', ['mkdirTree', 'writeFile', 'lookupPath', 'createNode'].map(k => k + '=' + typeof rt.Module.FS?.[k]).join(' '));
-    say(await mount(rt.Module.FS), 'files mounted'); P.Boot('/game', '/save'); say('booted'); frame();
+    say(await mount(rt.Module.FS), 'files mounted'); if (data.trace) P.Trace(); P.Boot('/game', '/save'); say('booted'); if (data.trace) { P.Frame(); P.Verbose(); } frame();
   } catch (e) { say('FAILED', e.stack || e); }
 };

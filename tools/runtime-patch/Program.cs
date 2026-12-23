@@ -26,6 +26,32 @@ foreach (var j in thread.Methods.Where(x => x.Name == "Join" && x.HasBody && !x.
     if (j.ReturnType.MetadataType == MetadataType.Boolean) ins.Add(il.Create(OpCodes.Ldc_I4_1));
     ins.Add(il.Create(OpCodes.Ret)); foreach (var i in ins) il.InsertBefore(first, i);
 }
+// Work queued on the thread pool would only run after the caller returns, and the game blocks until it is done. Run it at once.
+var wc = m.GetType("System.Threading.WaitCallback").Methods.Single(x => x.Name == "Invoke"); int pooled = 0;
+foreach (var w in m.GetType("System.Threading.ThreadPool").Methods.Where(x => x.Name == "QueueUserWorkItem" && x.HasBody && !x.HasGenericParameters))
+{
+    var il = w.Body.GetILProcessor(); var first = w.Body.Instructions[0];
+    foreach (var i in new[] { il.Create(OpCodes.Ldsfld, hook), il.Create(OpCodes.Brfalse, first), il.Create(OpCodes.Ldarg_0), w.Parameters.Count > 1 ? il.Create(OpCodes.Ldarg_1) : il.Create(OpCodes.Ldnull), il.Create(OpCodes.Callvirt, wc), il.Create(OpCodes.Ldc_I4_1), il.Create(OpCodes.Ret) }) il.InsertBefore(first, i);
+    pooled++;
+}
+Console.WriteLine($"thread pool entry points: {pooled}"); if (pooled == 0) throw new Exception("ThreadPool.QueueUserWorkItem was not found.");
+// Tell the player whenever code spins or sleeps: on one thread that usually means waiting for work nobody will do.
+var act = m.GetType("System.Action"); var spin = new FieldDefinition("PlayerSpin", FieldAttributes.Public | FieldAttributes.Static, act); thread.Fields.Add(spin);
+var actInvoke = act.Methods.Single(x => x.Name == "Invoke");
+foreach (var w in m.GetType("System.Threading.SpinWait").Methods.Where(x => x.Name == "SpinOnce").Concat(thread.Methods.Where(x => x.Name is "Sleep" or "Yield" or "SpinWait")).Where(x => x.HasBody))
+{
+    var il = w.Body.GetILProcessor(); var first = w.Body.Instructions[0];
+    foreach (var i in new[] { il.Create(OpCodes.Ldsfld, spin), il.Create(OpCodes.Brfalse, first), il.Create(OpCodes.Ldsfld, spin), il.Create(OpCodes.Callvirt, actInvoke) }) il.InsertBefore(first, i);
+}
+// Diagnosis only: tells the player when a stopwatch starts, which the game does at each labelled loading step.
+var tick = new FieldDefinition("PlayerStep", FieldAttributes.Public | FieldAttributes.Static, act); thread.Fields.Add(tick);
+if (m.GetType("System.Diagnostics.Stopwatch") is { } sw)
+    foreach (var w in sw.Methods.Where(x => x.Name is "Start" or "StartNew" && x.HasBody))
+    {
+        var il = w.Body.GetILProcessor(); var first = w.Body.Instructions[0];
+        foreach (var i in new[] { il.Create(OpCodes.Ldsfld, tick), il.Create(OpCodes.Brfalse, first), il.Create(OpCodes.Ldsfld, tick), il.Create(OpCodes.Callvirt, actInvoke) }) il.InsertBefore(first, i);
+    }
+else Console.WriteLine("no Stopwatch in this library");
 // The engine knows Windows, macOS and Linux only. A browser page is closest to Linux (paths, file rules).
 var os = m.GetType("System.OperatingSystem");
 var isLinux = os.Methods.Single(x => x.Name == "IsLinux"); isLinux.Body.Instructions.Clear(); isLinux.Body.ExceptionHandlers.Clear();

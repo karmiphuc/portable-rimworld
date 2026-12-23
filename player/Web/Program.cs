@@ -11,7 +11,7 @@ public static partial class Program
         CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
         AssemblyLoadContext.Default.Resolving += (c, n) => { var p = Path.Combine(game, n.Name + ".dll"); if (File.Exists(p)) return c.LoadFromAssemblyPath(p); Console.WriteLine($"[missing assembly] {n.Name}"); return null; };
         var seen = new HashSet<string>(); bool inside = false;
-        AppDomain.CurrentDomain.FirstChanceException += (_, e) => { if (inside) return; inside = true; try { var x = e.Exception; var t = x.GetType().Name + ": " + x.Message + "\n" + string.Join("\n", (x.StackTrace ?? "").Split('\n').Take(5)); if (seen.Count < 60 && seen.Add(t)) Console.WriteLine("[first] " + t); } catch { } finally { inside = false; } };
+        AppDomain.CurrentDomain.FirstChanceException += (_, e) => { if (inside) return; inside = true; try { var x = e.Exception; var t = x.GetType().Name + ": " + x.Message + "\n" + string.Join("\n", (x.StackTrace ?? "").Split('\n').Take(5)); if (x is not DirectoryNotFoundException && seen.Count < 60 && seen.Add(t)) Console.WriteLine("[first] " + t); } catch { } finally { inside = false; } };
         InlineThreads.Install();
         Start(game, save);
     }
@@ -22,8 +22,10 @@ public static partial class Program
         if (a == null) return type + ": not found";
         try { RuntimeHelpers.RunClassConstructor(a.TypeHandle); return type + ": ok"; } catch (Exception e) { return type + ": " + e; }
     }
+    [JSExport] internal static void Trace() => InlineThreads.Trace = true;
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void Verbose() => Verse.Prefs.LogVerbose = true;
     [JSExport] internal static void LoadOnly(string path) { var a = System.Reflection.Assembly.LoadFrom(path); Console.WriteLine(a.GetTypes().Length + " types"); }
-    [MethodImpl(MethodImplOptions.NoInlining)] static void Start(string game, string save) { host = new GameHost(game, save, []); }
+    [MethodImpl(MethodImplOptions.NoInlining)] static void Start(string game, string save) { host = new GameHost(game, save, []); UnityEngine.Application.logMessageReceivedThreaded += (m, s, t) => Console.WriteLine($"[{t}] {m[..Math.Min(600, m.Length)]}"); }
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void Frame() => host!.Frame();
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static string Status() =>
         $"loaded={Verse.PlayDataLoader.Loaded} busy={Verse.LongEventHandler.AnyEventNowOrWaiting} state={Verse.Current.ProgramState} managed={GC.GetTotalMemory(false) / 1048576}MB t={clock.ElapsedMilliseconds}";
