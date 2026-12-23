@@ -19,7 +19,7 @@ public sealed class GameHost
     readonly UnityRuntime unity;
     readonly Stopwatch clock = Stopwatch.StartNew();
     double last; bool booted;
-    public readonly Gui? Gui;
+    public readonly Gui? Gui; readonly Meshes? meshes;
     public string DataPath => unity.App.DataPath;
     public GameHost(string gameDir, string saveDir, string[] args)
     {
@@ -37,6 +37,7 @@ public sealed class GameHost
         if (AssetPackBoot.Open(unity.App.DataPath, new Switches(args), Path.Combine(gameDir, "Assets.zip")) is null)
             throw new InvalidOperationException("Assets.zip could not be read from the imported files.");
         if (Gpu.Device != null) UnityStubs.Gui.GuiBackend.Current = Gui = new Gui(unity.App.DataPath);
+        if (Gpu.Device != null) meshes = new Meshes();
         unity.World.RegisterExecutionOrder(typeof(CameraDriver), -103);
         unity.World.RegisterExecutionOrder(typeof(WorldCameraDriver), -103);
         unity.World.RegisterExecutionOrder(typeof(Root_Entry), -50);
@@ -55,7 +56,7 @@ public sealed class GameHost
         unity.Update(dt, (float)now);
         if (!booted && PlayDataLoader.Loaded && !LongEventHandler.AnyEventNowOrWaiting) { booted = true; unity.Core.App.FireBootCompleted(); Prefs.EdgeScreenScroll = false; Prefs.UIScale = Scale; UI.ApplyUIScale(); }
         AudioListener.SyncToBackend(); AudioBackend.Current?.Update();
-        if (Gui != null) { Textures.Collect(); Gpu.To(0, Color.black); Gui.Draw(); Gpu.Flush(); }
+        if (Gui != null) { Textures.Collect(); bool scene = false; try { scene = meshes!.Frame(Screen.width, Screen.height); } catch (Exception e) { Console.WriteLine("[map] " + e); } Gpu.To(0, Color.black); if (scene) { Meshes.Show(Screen.width, Screen.height); Gui.Seal(); } Gui.Draw(); Gpu.Flush(); }
         UnityEngine.InputSystem.InputSystem.BeginFrame();
     }
 }

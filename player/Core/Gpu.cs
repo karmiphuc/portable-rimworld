@@ -7,9 +7,13 @@ public unsafe interface IGpu
 {
     bool Compressed { get; }
     void Texture(int id, int level, int format, int width, int height, byte* data, int length, int flags);
-    void Target(int id, int width, int height);
+    /// Kinds: 0 eight bits a channel, 1 half floats, 2 one half float.
+    void Target(int id, int width, int height, int kind);
     void Free(int id);
-    void Mesh(int id, float* vertices, int vertexCount, uint* indices, int indexCount);
+    void MeshStream(int id, int stream, int streams, byte* data, int length);
+    /// Attributes are groups of seven: meaning, format, size, stream, offset, stride, unused.
+    void MeshIndices(int id, byte* data, int length, bool wide, int* attributes, int count);
+    void Program(int id, string vertex, string fragment, string samplers, bool instanced, bool textured);
     void FreeMesh(int id);
     void Run(int* commands, int commandCount, byte* quads, int quadBytes, float* values, int valueCount);
     bool Read(int target, int x, int y, int width, int height, byte* rgba);
@@ -19,7 +23,7 @@ public unsafe interface IGpu
 public static unsafe class Gpu
 {
     public static IGpu? Device;
-    public const int Quads = 1, SetTarget = 2, DrawMesh = 3, Copy = 4;
+    public const int Quads = 1, SetTarget = 2, DrawMesh = 3, View = 4, Grab = 5;
     public static int Position => cmdN;
     static int[] cmd = GC.AllocateUninitializedArray<int>(1 << 14, true); static int cmdN;
     static float[] val = GC.AllocateUninitializedArray<float>(1 << 14, true); static int valN;
@@ -37,9 +41,11 @@ public static unsafe class Gpu
     }
     /// A quad kind that paints two colours through a mask picture. Numbers from 16 up index the pairs sent along in the values.
     public static int Masked(int mask, uint second) { Values(2, out int at)[0] = mask; val[at + 1] = BitConverter.UInt32BitsToSingle(second); return 16 + at; }
-    public static void To(int target, UnityEngine.Color? clear)
+    /// Reserves values at a place the drawing side can bind as a block.
+    public static Span<float> Block(int n, out int at) { valN = (valN + 63) & ~63; return Values(n, out at); }
+    public static void To(int target, UnityEngine.Color? clear, bool depth = false, int x = 0, int y = 0, int w = 0, int h = 0)
     {
-        var v = Values(4, out int at); var q = clear ?? default; v[0] = q.r; v[1] = q.g; v[2] = q.b; v[3] = q.a; var s = Command(4); s[0] = SetTarget; s[1] = target; s[2] = clear is null ? 0 : 1; s[3] = at;
+        var v = Values(4, out int at); var q = clear ?? default; v[0] = q.r; v[1] = q.g; v[2] = q.b; v[3] = q.a; var s = Command(8); s[0] = SetTarget; s[1] = target; s[2] = (clear is null ? 0 : 1) | (depth ? 2 : 0); s[3] = at; s[4] = x; s[5] = y; s[6] = w; s[7] = h;
     }
     public static void Flush()
     {
@@ -50,11 +56,12 @@ public static unsafe class Gpu
 /// Gives every texture that is actually drawn an id on the drawing side, and loads its pixels at that moment.
 public static unsafe class Textures
 {
-    sealed class Entry { public int Id; public bool Ready; public int Check = -1; public long Sum; public int W, H; ~Entry() { lock (gone) gone.Enqueue(Id); } }
+    sealed class Entry { public int Id; public bool Ready, IsTarget; public int Check = -1; public long Sum; public int W, H; ~Entry() { lock (gone) gone.Enqueue(Id); } }
     static readonly Queue<int> gone = new();
     static readonly ConditionalWeakTable<object, Entry> known = new();
     static int next = 1; public static int Frame; public static int Loaded; public static long Pixels;
-    public const int White = 0, Glyphs = -1;
+    public const int White = 0, Glyphs = -1, Black = -2, Gray = -3;
+    public static void Release(UnityEngine.RenderTexture rt) { if (rt.CoreTexture is { } c && known.TryGetValue(c, out var e) && e.IsTarget && e.W > 0) { Gpu.Device?.Free(e.Id); e.W = e.H = 0; } }
     public static void Collect() { Frame++; lock (gone) while (gone.TryDequeue(out var id)) { Gpu.Device?.Free(id); } }
     static Entry For(object o) => known.GetValue(o, static _ => new Entry { Id = next++ });
     public static int Id(UnityEngine.Texture? t)
@@ -64,12 +71,12 @@ public static unsafe class Textures
     }
     public static int Target(UnityEngine.RenderTexture rt)
     {
-        var e = For(rt); if (e.W != rt.width || e.H != rt.height) { e.W = rt.width; e.H = rt.height; Gpu.Device!.Target(e.Id, e.W, e.H); } return e.Id;
+        var e = For(rt.CoreTexture); if (e.W != rt.width || e.H != rt.height) { e.IsTarget = true; e.W = rt.width; e.H = rt.height; Gpu.Device!.Target(e.Id, e.W, e.H, rt.format is UnityEngine.RenderTextureFormat.ARGBHalf or UnityEngine.RenderTextureFormat.ARGBFloat ? 1 : 0); } return e.Id;
     }
     public static int Id(Texture? t)
     {
         if (t is null) return White;
-        var e = For(t); if (t is not Texture2D d) return e.Id;
+        var e = For(t); if (e.IsTarget || t is not Texture2D d) return e.Id;
         if (!e.Ready) { Load(d, e); return e.Id; }
         if (d.SourcePath == null && Frame - e.Check > 10) { e.Check = Frame; var s = Sum(d); if (s != e.Sum) Load(d, e); } // pictures the game paints itself
         return e.Id;

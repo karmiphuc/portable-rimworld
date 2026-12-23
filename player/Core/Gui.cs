@@ -127,7 +127,7 @@ public sealed class Gui : IGuiBackend
     public Vector2 GuiToScreenPoint(Vector2 p) => new(origin.x + a * p.x + b * p.y + tx, origin.y + c * p.x + d * p.y + ty);
 
     // ---- pictures
-    int lastTexture = int.MinValue, lastKind, open = -1, target; Box lastClip; int run;
+    int lastTexture = int.MinValue, lastKind, open = -1, target; Box lastClip;
     static uint Pack(Color q) { static uint B(float v) => (uint)(Math.Clamp(v, 0, 1) * 255 + .5f); return B(q.r) | B(q.g) << 8 | B(q.b) << 16 | B(q.a) << 24; }
     bool Start(int texture, int kind, out Span<Gpu.Vertex> v)
     {
