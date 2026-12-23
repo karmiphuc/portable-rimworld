@@ -1,0 +1,45 @@
+// Prepares chosen mods from your own PC for the player: node tools/prepare-mods.mjs <out folder> <list file> <RimWorld Mods folder> <Workshop folder>
+// Mods are only read. Copies the parts for this game version in English, turns PNG pictures into DDS (the player has no PNG decoder) and refuses mods that need Harmony.
+import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib';
+const [out, listFile, ...bases] = process.argv.slice(2), GAME = '1.7';
+if (path.basename(out) !== 'IpadMods') throw new Error('The out folder must be called IpadMods; it is emptied first.');
+const walk = (d, b = '') => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.name.startsWith('.') || /^(source|obj|src)$/i.test(e.name) && e.isDirectory() ? [] : e.isDirectory() ? walk(path.join(d, e.name), b + e.name + '/') : [b + e.name]);
+export function png(b) {
+  if (b.readUInt32BE(0) !== 0x89504e47) throw new Error('not a PNG'); let w, h, depth, type, lace, pal, tr; const parts = [];
+  for (let p = 8; p < b.length;) { const n = b.readUInt32BE(p), t = b.toString('latin1', p + 4, p + 8), d = b.subarray(p + 8, p + 8 + n); p += 12 + n; if (t === 'IHDR') { w = d.readUInt32BE(0); h = d.readUInt32BE(4); depth = d[8]; type = d[9]; lace = d[12]; } else if (t === 'PLTE') pal = d; else if (t === 'tRNS') tr = d; else if (t === 'IDAT') parts.push(d); else if (t === 'IEND') break; }
+  if (lace || (depth !== 8 && !(type === 3 || type === 0)) || depth === 16) throw new Error(`PNG kind ${type}/${depth}/${lace} not supported`);
+  const ch = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[type], bpp = Math.max(1, ch * depth >> 3), row = Math.ceil(w * ch * depth / 8), raw = zlib.inflateSync(Buffer.concat(parts)), o = Buffer.alloc(w * h * 4); let prev = Buffer.alloc(row);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (row + 1)], l = raw.subarray(y * (row + 1) + 1, (y + 1) * (row + 1));
+    for (let i = 0; i < row; i++) { const a = i >= bpp ? l[i - bpp] : 0, u = prev[i], c = i >= bpp ? prev[i - bpp] : 0; let v = 0; if (f === 1) v = a; else if (f === 2) v = u; else if (f === 3) v = a + u >> 1; else if (f === 4) { const q = a + u - c, x = Math.abs(q - a), z = Math.abs(q - u), k = Math.abs(q - c); v = x <= z && x <= k ? a : z <= k ? u : c; } l[i] = l[i] + v; }
+    for (let x = 0; x < w; x++) {
+      const t = (y * w + x) * 4, s = x * ch; let r, g, bl, al = 255;
+      if (type === 6) [r, g, bl, al] = [l[s], l[s + 1], l[s + 2], l[s + 3]]; else if (type === 2) { [r, g, bl] = [l[s], l[s + 1], l[s + 2]]; if (tr && r === tr[1] && g === tr[3] && bl === tr[5]) al = 0; } else if (type === 4) { r = g = bl = l[s]; al = l[s + 1]; }
+      else { const v = depth === 8 ? l[x] : l[x * depth >> 3] >> 8 - depth - (x * depth & 7) & (1 << depth) - 1; if (type === 3) { r = pal[v * 3]; g = pal[v * 3 + 1]; bl = pal[v * 3 + 2]; al = tr && v < tr.length ? tr[v] : 255; } else r = g = bl = v * 255 / ((1 << depth) - 1); }
+      o[t] = r; o[t + 1] = g; o[t + 2] = bl; o[t + 3] = al;
+    }
+    prev = l;
+  }
+  return { w, h, d: o };
+}
+const half = ({ w, h, d }) => { const W = Math.max(1, w >> 1), H = Math.max(1, h >> 1), o = Buffer.alloc(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let r = 0, g = 0, b = 0, a = 0, pr = 0, pg = 0, pb = 0; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const p = (Math.min(h - 1, y * 2 + j) * w + Math.min(w - 1, x * 2 + i)) * 4, A = d[p + 3]; r += d[p]; g += d[p + 1]; b += d[p + 2]; a += A; pr += d[p] * A; pg += d[p + 1] * A; pb += d[p + 2] * A; } const t = (y * W + x) * 4; o[t] = a ? pr / a : r / 4; o[t + 1] = a ? pg / a : g / 4; o[t + 2] = a ? pb / a : b / 4; o[t + 3] = a / 4; } return { w: W, h: H, d: o }; };
+function dds(img) {
+  while (Math.max(img.w, img.h) > 512) img = half(img); const flip = ({ w, h, d }) => Buffer.concat(Array.from({ length: h }, (_, y) => d.subarray((h - 1 - y) * w * 4, (h - y) * w * 4))), levels = [flip(img)], H = Buffer.alloc(128);
+  for (let m = img; m.w > 1 || m.h > 1;) levels.push(flip(m = half(m)));
+  [[0, 0x20534444], [4, 124], [8, 0x2100f], [12, img.h], [16, img.w], [20, img.w * 4], [28, levels.length], [76, 32], [80, 0x41], [88, 32], [92, 0xff], [96, 0xff00], [100, 0xff0000], [104, 0xff000000], [108, 0x401008]].forEach(([p, v]) => H.writeUInt32LE(v, p)); return Buffer.concat([H, ...levels]);
+}
+const about = d => { const f = path.join(d, 'About/About.xml'); if (!fs.existsSync(f)) return null; const x = fs.readFileSync(f, 'utf8').replace(/<!--[\s\S]*?-->/g, '').replace(/<(modDep|load|incomp)\w*>[\s\S]*?<\/\1\w*>/g, ''); return { id: /<packageId>\s*([^<\s]+)/.exec(x)?.[1], name: /<name>([^<]+)/.exec(x)?.[1] }; };
+const want = fs.readFileSync(listFile, 'utf8').split(/\r?\n/).map(l => l.replace(/#.*/, '').trim()).filter(Boolean), all = new Map();
+for (const b of bases) for (const e of fs.readdirSync(b, { withFileTypes: true })) if (e.isDirectory() && !e.name.startsWith('.')) { const a = about(path.join(b, e.name)); if (a?.id && !all.has(a.id.toLowerCase())) all.set(a.id.toLowerCase(), { ...a, dir: path.join(b, e.name), folder: e.name }); }
+fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true }); const active = [];
+for (const id of want) {
+  const m = all.get(id.toLowerCase()); if (!m) { console.log('NOT FOUND', id); continue; }
+  const files = walk(m.dir), versions = [...new Set(files.map(f => /^(\d\.\d)\//.exec(f)?.[1]).filter(Boolean))].filter(v => +v <= +GAME).sort((a, b) => b - a), folders = files.includes('LoadFolders.xml');
+  const keep = files.filter(f => { const v = /^(\d\.\d)\//.exec(f)?.[1]; if (v && (folders ? +v < 1.6 : v !== versions[0])) return false; const lang = /(?:^|\/)Languages\/([^/]+)\//.exec(f)?.[1]; if (lang && !lang.startsWith('English')) return false; return /\.(xml|txt|dll|png|dds|wav|ogg|mp3)$/i.test(f) && (!f.startsWith('About/') || /^About\/(About\.xml|PublishedFileId\.txt)$/i.test(f)); });
+  if (keep.some(f => /\.dll$/i.test(f) && fs.readFileSync(path.join(m.dir, f)).includes('0Harmony'))) { console.log('NEEDS HARMONY, skipped:', m.name); continue; }
+  let bytes = 0, bad = 0; const names = new Set(keep.map(f => f.toLowerCase()));
+  for (const f of keep) { if (/\.png$/i.test(f) && names.has(f.toLowerCase().replace(/png$/, 'dds'))) continue; let b = fs.readFileSync(path.join(m.dir, f)), to = f; if (/\.png$/i.test(f)) try { b = dds(png(b)); to = f.replace(/png$/i, 'dds'); } catch (e) { bad++; console.log('  picture skipped', f, e.message); continue; } if (/\.xml$/i.test(f)) b = Buffer.from(b.toString('utf8').replace(/<JumpRange>/g, '<JumpRange MayRequire="Ludeon.RimWorld.Royalty">')); // a stat that only Royalty has
+    const t = path.join(out, m.folder.replace(/\W+/g, '_'), to); fs.mkdirSync(path.dirname(t), { recursive: true }); fs.writeFileSync(t, b); bytes += b.length; }
+  active.push(m.id.toLowerCase()); console.log('ok', m.name, '|', keep.length, 'files', (bytes / 1048576).toFixed(1), 'MB', versions[0] || '');
+}
+fs.writeFileSync(path.join(out, 'active.txt'), active.join('\n'));

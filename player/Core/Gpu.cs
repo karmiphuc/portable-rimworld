@@ -86,14 +86,21 @@ public static unsafe class Textures
         var c = d.CpuData; if (c is null || !c.HasData) return 0; var b = c.Levels[0]; long h = b.Length * 31L + d.width; int step = Math.Max(1, b.Length / 8 / 512);
         fixed (byte* p = b) { var q = (long*)p; for (int i = 0; i < b.Length / 8; i += step) h = h * 1099511628211 ^ q[i]; } return h;
     }
+    /// A mod's own picture. The game drops its copy after reading it, so it is read again here.
+    static void Loose(Texture2D d, Entry e, string path)
+    {
+        var b = Verse.ModDdsLoader.ReadDds(path, out int w, out int h, out var kind, out _); if (kind != UnityEngine.TextureFormat.RGBA32) throw new NotSupportedException(kind.ToString());
+        fixed (byte* p = b) Gpu.Device!.Texture(e.Id, 0, 4, w, h, p, w * h * 4, (int)d.filterMode | ((int)d.wrapMode << 4) | 256); Loaded++; Pixels += (long)w * h;
+    }
     static void Load(Texture2D d, Entry e)
     {
         e.Ready = true; e.Check = Frame; bool had = d.CpuData?.HasData ?? false; TexturePixelData? c = null;
         try { c = d.EnsureCpuData(); } catch (Exception x) { Console.WriteLine($"[texture] {d.Name}: {x.Message}"); }
+        if ((c is null || !c.HasData) && d.SourcePath is { } dds && dds.EndsWith(".dds", StringComparison.OrdinalIgnoreCase)) try { Loose(d, e, dds); return; } catch (Exception x) { Console.WriteLine($"[texture] {dds}: {x.Message}"); }
         if (c is null || !c.HasData) { byte* none = stackalloc byte[4]; Gpu.Device!.Texture(e.Id, 0, 4, 1, 1, none, 4, 0); return; }
         var sw = c.Swizzle; int flags = (int)d.filterMode | ((int)d.wrapMode << 4) | (d.MipCount > 1 ? 256 : 0) | (sw.IsIdentity ? 0 : 512);
         int top = 0; while (top + 1 < c.Levels.Length && Math.Max(c.Width >> top, c.Height >> top) > Largest) top++;
-        int count = Gpu.Device!.Compressed && c.Format is LoadedTextureFormat.Bc7 or LoadedTextureFormat.Dxt1 or LoadedTextureFormat.Dxt5 ? c.Levels.Length - top : 1;
+        int count = Gpu.Device!.Compressed && c.Format is LoadedTextureFormat.Bc7 or LoadedTextureFormat.Dxt1 or LoadedTextureFormat.Dxt5 && (c.Width >> top) % 4 == 0 && (c.Height >> top) % 4 == 0 ? c.Levels.Length - top : 1; // graphics chips refuse packed pictures whose sides are not whole blocks
         if (count > 1) flags |= count << 16;
         for (int i = 0; i < count; i++) fixed (byte* p = c.Levels[i + top]) Gpu.Device.Texture(e.Id, i, (int)c.Format, Math.Max(1, c.Width >> i + top), Math.Max(1, c.Height >> i + top), p, c.Levels[i + top].Length, flags);
         e.Sum = Sum(d); Loaded++; Pixels += (long)c.Width * c.Height;

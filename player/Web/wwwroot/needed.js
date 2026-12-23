@@ -6,6 +6,7 @@ Microsoft.Extensions.Logging Microsoft.Extensions.Logging.Abstractions Microsoft
 export function needed(path, { expansions = [], language = 'English' } = {}) {
   if (!path.includes('/')) return path === 'Assets.zip' || path === 'Version.txt' || (path.endsWith('.dll') && libs.has(path.slice(0, -4)));
   const [top, pack, area, item] = path.split('/');
+  if (top === 'IpadMods') return true; // prepared by tools/prepare-mods.mjs, shown to the game as its Mods folder
   if (top !== 'Data' || !(pack === 'Core' || expansions.includes(pack))) return false;
   if (/\.(spv-cache|psd|pdb|md)$/i.test(path) || (area === 'About' && /\.(png|jpg)$/i.test(path))) return false;
   return area !== 'Languages' || item === language || item.startsWith(language + ' (');

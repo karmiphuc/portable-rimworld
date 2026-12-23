@@ -22,13 +22,22 @@ public static partial class Program
         if (a == null) return type + ": not found";
         try { RuntimeHelpers.RunClassConstructor(a.TypeHandle); return type + ": ok"; } catch (Exception e) { return type + ": " + e; }
     }
-    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void QuickStart() =>
-        Verse.LongEventHandler.QueueLongEvent(() => { Verse.Root_Play.SetupForQuickTestPlay(); RimWorld.PageUtility.InitGameStart(); }, "GeneratingMap", true, e => Console.WriteLine("START FAILED " + e));
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void QuickStart(int seed) =>
+        Verse.LongEventHandler.QueueLongEvent(() => { if (seed != 0) Verse.Rand.Seed = seed; Verse.Root_Play.SetupForQuickTestPlay(); RimWorld.PageUtility.InitGameStart(); }, "GeneratingMap", true, e => Console.WriteLine("START FAILED " + e));
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static string Ticks(int n)
     {
         var map = Verse.Find.CurrentMap; if (map == null) return "no map yet; " + Status(); var tm = Verse.Find.TickManager; var t = Stopwatch.StartNew(); double worst = 0;
         for (int i = 0; i < n; i++) { double a = t.Elapsed.TotalMilliseconds; tm.DoSingleTick(); worst = Math.Max(worst, t.Elapsed.TotalMilliseconds - a); }
         return $"{n} ticks, {t.Elapsed.TotalMilliseconds / n:F2} ms each, worst {worst:F0} ms; game tick {tm.TicksGame}; map {map.Size}; colonists {map.mapPawns.FreeColonistsSpawnedCount} [{string.Join(", ", map.mapPawns.FreeColonistsSpawned.Select(p => p.CurJob?.def.defName))}]; things {map.listerThings.AllThings.Count}; {Status()}";
+    }
+    /// 0 something moves on the screen besides the map, 1 a map that runs, 2 a paused map.
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static int Calm() => Verse.Current.ProgramState != Verse.ProgramState.Playing || Verse.LongEventHandler.AnyEventNowOrWaiting ? 0 : Verse.Find.TickManager.Paused ? 2 : 1;
+    /// Timings for comparing settings: the middle and the slowest of many short runs.
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static string Bench(int runs, int ticks)
+    {
+        var tm = Verse.Find.TickManager; var l = new List<double>(); int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1); double worst = 0;
+        for (int r = 0; r < runs; r++) { var t = Stopwatch.StartNew(); double before = 0; for (int i = 0; i < ticks; i++) { tm.DoSingleTick(); double now = t.Elapsed.TotalMilliseconds; worst = Math.Max(worst, now - before); before = now; } l.Add(t.Elapsed.TotalMilliseconds / ticks); }
+        l.Sort(); return $"tick best {l[0]:F2} middle {l[l.Count / 2]:F2} ms, slowest single {worst:F0} ms, collections {GC.CollectionCount(0) - g0}/{GC.CollectionCount(1) - g1}, things {Verse.Find.CurrentMap.listerThings.AllThings.Count}";
     }
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static byte[] Font(int i) => Gui.FontFile(host!.DataPath, i == 0 ? "Calibri_tiny.TTF" : "Arial_medium.ttf");
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void Resize(int w, int h, double scale) => host!.Resize(w, h, (float)scale);
@@ -44,7 +53,7 @@ public static partial class Program
     [JSExport] internal static void Trace() => InlineThreads.Trace = true;
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void Verbose() => Verse.Prefs.LogVerbose = true;
     [JSExport] internal static void LoadOnly(string path) { var a = System.Reflection.Assembly.LoadFrom(path); Console.WriteLine(a.GetTypes().Length + " types"); }
-    [MethodImpl(MethodImplOptions.NoInlining)] static void Start(string game, string save) { GameHost.Speaker = new WebSpeaker(); host = new GameHost(game, save, []); UnityEngine.Application.logMessageReceivedThreaded += (m, s, t) => Console.WriteLine($"[{t}] {m[..Math.Min(600, m.Length)]}"); }
+    [MethodImpl(MethodImplOptions.NoInlining)] static void Start(string game, string save) { GameHost.Speaker = new WebSpeaker(); host = new GameHost(game, save, []); UnityEngine.Application.logMessageReceivedThreaded += (m, s, t) => Console.WriteLine($"[{t}] {m[..Math.Min(Verse.Prefs.IsInitialized && Verse.Prefs.LogVerbose ? 30000 : 600, m.Length)]}"); }
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void Frame() => host!.Frame();
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static string Status() =>
         $"loaded={Verse.PlayDataLoader.Loaded} busy={Verse.LongEventHandler.AnyEventNowOrWaiting} state={Verse.Current.ProgramState} managed={GC.GetTotalMemory(false) / 1048576}MB t={clock.ElapsedMilliseconds}";

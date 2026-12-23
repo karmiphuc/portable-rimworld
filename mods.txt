@@ -1,0 +1,11 @@
+# Mods to put in your own game pack, by package id, in load order. Mods that need Harmony cannot run on the iPad.
+4loris4.MoreLinkables
+Lucifer.RealisticRooms
+Hahke.HonestCorpse
+Og.2x4SunLamp
+Mlie.PlasteelSurgery
+weilbyte.snapout
+Romyashi.TraitExtractionandInjection
+Themaster6869.KarmiMortar
+Ogre.OgreStack
+karmi.universalrangescaling

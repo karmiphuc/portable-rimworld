@@ -21,7 +21,19 @@ Touch: one finger taps and drags, hold for a right click, two fingers move the m
 ## How memory is kept down
 Sounds stay in storage until played, music streams, unused menu backdrops are left out, huge pictures are shrunk, and the PC-only picture sheets are skipped.
 
+## Mods
+`mods.txt` lists the mods to include, by package id. Mods are read from your own folders, never changed there, and end up only in your private pack:
+
+    node tools/prepare-mods.mjs work/game/IpadMods mods.txt "<RimWorld>/Mods" "<Steam>/steamapps/workshop/content/294100"
+    node tools/make-pack.mjs "<RimWorld>" dist-private/game.ownpack - work/game/IpadMods
+
+Mods that need Harmony cannot run: Harmony rewrites compiled code in memory, which browsers do not allow. The tool names and skips them.
+
+## Speed
+On the first start the player switches off plant sway, screen shake, smooth camera jumps, edge scrolling and gravship scenes, and autosaves every 3 days with 2 files. All of it can be switched back in the game's options.
+It draws 60 pictures a second while you touch, 30 while you watch and 15 while paused. `tools/bench.mjs` compares runtime settings on the same map.
+
 ## Known limits
 - No Steam (it cannot exist on an iPad): no Workshop or achievements. The game treats this as "Steam not running".
-- Post effects, sound filters, videos and mods are not supported. Expansions can be included but are untested.
+- Post effects, sound filters and videos are not supported. Expansions can be included but are untested.
 - Older iPads (before iPadOS 18.4) may not be able to decode the game's sounds and then play silently.

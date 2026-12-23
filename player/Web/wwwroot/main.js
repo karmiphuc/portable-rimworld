@@ -2,7 +2,11 @@ import { listen } from './input.js';
 import { readIndex, fromFolder, extras, choose, bundle } from './store.js';
 import { player } from './sound.js';
 const $ = id => document.getElementById(id), q = new URLSearchParams(location.search), o = window.o = $('o'), log = s => { o.textContent = (o.textContent + s + '\n').slice(-20000); }; o.hidden = !q.has('debug');
-if ('serviceWorker' in navigator && !q.has('nosw')) navigator.serviceWorker.register('sw.js').catch(e => log('offline install: ' + e.message));
+if ('serviceWorker' in navigator && !q.has('nosw')) {
+  const sw = navigator.serviceWorker, had = !!sw.controller; let swapped = false;
+  const r = await sw.getRegistration().catch(() => null); if (r?.waiting && had) await new Promise(done => { sw.addEventListener('controllerchange', () => { swapped = true; location.reload(); }); r.waiting.postMessage('use'); setTimeout(done, 4000); });
+  if (!swapped) sw.register('sw.js').catch(e => log('offline install: ' + e.message));
+}
 const touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1, mb = n => (n / 1048576).toFixed(0) + ' MB';
 const w = window.w = new Worker('./worker.js', { type: 'module' }), waiting = new Map(), sound = window.sound = player(w); let id = 0, playing = false, typing = false;
 const fail = m => { $('loading').hidden = true; $('error').textContent = m; $('error').hidden = false; if (playing) { document.body.append($('error')); $('error').style.cssText = 'position:fixed;left:16px;right:16px;bottom:16px;margin:0'; $('error').onclick = () => { $('error').hidden = true; }; } };
@@ -19,7 +23,7 @@ const job = async j => { const r = await ask({ job: j }); if (r.error) throw new
 let picked = null;
 async function home() {
   const i = await readIndex(); $('ready').hidden = !i; $('getTitle').textContent = i ? 'Replace your game files' : 'Add your game files';
-  if (i) $('about').textContent = `${i.files.length} files, ${mb(i.total)}. ${i.expansions.length ? 'Expansions: ' + i.expansions.join(', ') + '.' : 'Base game.'}`;
+  if (i) $('about').textContent = `${i.files.length} files, ${mb(i.total)}. ${i.expansions.length ? 'Expansions: ' + i.expansions.join(', ') + '.' : 'Base game.'}${(n => n ? ` ${n} mods.` : '')(new Set(i.files.map(f => /^IpadMods\/([^/]+)\//.exec(f[0])?.[1]).filter(Boolean)).size)}`;
   $('how').textContent = touch ? 'On your PC, open this page and choose your RimWorld folder to make one game pack file. Copy it to this iPad with iCloud Drive, a cable or a USB stick, then choose it here. You only do this once.' : 'Choose the RimWorld folder from your Steam library (steamapps/common/RimWorld). You can install it here, or save one pack file to copy to your iPad.';
   $('folderLabel').classList.toggle('alt', touch); $('packLabel').classList.toggle('alt', !touch);
   const list = await saves(); $('saves').hidden = !i; $('list').replaceChildren(...list.map(s => { const li = document.createElement('li'), t = document.createElement('span'), m = document.createElement('small'), b = document.createElement('button'); t.textContent = s.name.replace(/\.rws$/, ''); m.textContent = `${new Date(s.file.lastModified).toLocaleString('en')}, ${(s.file.size / 1048576).toFixed(1)} MB`; t.append(m); b.className = 'alt'; b.textContent = 'Export'; b.onclick = () => give(s.file, s.name); li.append(t, b); return li; }));

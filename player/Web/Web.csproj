@@ -7,5 +7,5 @@
     <NoWarn>CS0436;MSB3277;MSB3243;CS8632;CA1416</NoWarn></PropertyGroup>
   <ItemGroup><Compile Include="..\Core\*.cs" LinkBase="Core" /></ItemGroup>
   <!-- Compile-time references only: the game's own files are never copied into the app. -->
-  <ItemGroup><Reference Include="$(GameDir)\Assembly-CSharp.dll;$(GameDir)\UnityStubs.dll;$(GameDir)\Waylith.dll;$(GameDir)\Waylith.UnityCompat.dll;$(GameDir)\Brutal.Core.Numerics.dll;$(GameDir)\Brutal.Core.Logging.dll;$(GameDir)\Microsoft.Extensions.Logging.Abstractions.dll" Private="false" /></ItemGroup>
+  <ItemGroup><Reference Include="$(GameDir)\Assembly-CSharp.dll;$(GameDir)\UnityStubs.dll;$(GameDir)\Waylith.dll;$(GameDir)\Waylith.UnityCompat.dll;$(GameDir)\Brutal.Core.Numerics.dll;$(GameDir)\Brutal.Core.Logging.dll;$(GameDir)\Microsoft.Extensions.Logging.Abstractions.dll;$(GameDir)\Microsoft.Extensions.Logging.dll" Private="false" /></ItemGroup>
 </Project>
