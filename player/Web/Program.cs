@@ -1,0 +1,32 @@
+using System.Diagnostics; using System.Globalization; using System.Runtime.CompilerServices; using System.Runtime.InteropServices.JavaScript; using System.Runtime.Loader;
+namespace Player;
+public static partial class Program
+{
+    static GameHost? host;
+    static readonly Stopwatch clock = Stopwatch.StartNew();
+    public static void Main() { }
+    [JSExport] internal static void Put(string path, byte[] data) { Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllBytes(path, data); }
+    [JSExport] internal static void Boot(string game, string save)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+        AssemblyLoadContext.Default.Resolving += (c, n) => { var p = Path.Combine(game, n.Name + ".dll"); if (File.Exists(p)) return c.LoadFromAssemblyPath(p); Console.WriteLine($"[missing assembly] {n.Name}"); return null; };
+        var seen = new HashSet<string>(); bool inside = false;
+        AppDomain.CurrentDomain.FirstChanceException += (_, e) => { if (inside) return; inside = true; try { var x = e.Exception; var t = x.GetType().Name + ": " + x.Message + "\n" + string.Join("\n", (x.StackTrace ?? "").Split('\n').Take(5)); if (seen.Count < 60 && seen.Add(t)) Console.WriteLine("[first] " + t); } catch { } finally { inside = false; } };
+        InlineThreads.Install();
+        Start(game, save);
+    }
+    [JSExport] internal static string Clean(string step) { var t = clock.ElapsedMilliseconds; GC.Collect(); GC.WaitForPendingFinalizers(); return $"clean after {step}: ok, {GC.GetTotalMemory(false) / 1048576} MB, {clock.ElapsedMilliseconds - t} ms"; }
+    [JSExport] internal static string Init(string type)
+    {
+        var a = AssemblyLoadContext.Default.Assemblies.Select(x => x.GetType(type)).FirstOrDefault(x => x != null);
+        if (a == null) return type + ": not found";
+        try { RuntimeHelpers.RunClassConstructor(a.TypeHandle); return type + ": ok"; } catch (Exception e) { return type + ": " + e; }
+    }
+    [JSExport] internal static void LoadOnly(string path) { var a = System.Reflection.Assembly.LoadFrom(path); Console.WriteLine(a.GetTypes().Length + " types"); }
+    [MethodImpl(MethodImplOptions.NoInlining)] static void Start(string game, string save) { host = new GameHost(game, save, []); }
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void Frame() => host!.Frame();
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static string Status() =>
+        $"loaded={Verse.PlayDataLoader.Loaded} busy={Verse.LongEventHandler.AnyEventNowOrWaiting} state={Verse.Current.ProgramState} managed={GC.GetTotalMemory(false) / 1048576}MB t={clock.ElapsedMilliseconds}";
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static string Problems() =>
+        string.Join("\n", Verse.Log.Messages.Where(m => m.type != Verse.LogMessageType.Message).Take(30).Select(m => $"[{m.type} x{m.repeats}] {m.text[..Math.Min(700, m.text.Length)]}"));
+}

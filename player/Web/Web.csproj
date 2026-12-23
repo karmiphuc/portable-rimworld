@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RestorePackagesPath>$(MSBuildThisFileDirectory)..\..\work\nuget</RestorePackagesPath>
+    <GameDir Condition="'$(GameDir)'==''">$(MSBuildThisFileDirectory)..\..\work\game</GameDir>
+    <WasmEnableWebcil>false</WasmEnableWebcil><UseSystemResourceKeys>false</UseSystemResourceKeys><InvariantGlobalization>true</InvariantGlobalization><PublishTrimmed>false</PublishTrimmed><WasmBuildNative>false</WasmBuildNative><RunAOTCompilation>false</RunAOTCompilation>
+    <OverrideHtmlAssetPlaceholders>false</OverrideHtmlAssetPlaceholders><WasmFingerprintAssets>false</WasmFingerprintAssets><CompressionEnabled>false</CompressionEnabled>
+    <NoWarn>CS0436;MSB3277;MSB3243;CS8632;CA1416</NoWarn></PropertyGroup>
+  <ItemGroup><Compile Include="..\Core\*.cs" LinkBase="Core" /></ItemGroup>
+  <!-- Compile-time references only: the game's own files are never copied into the app. -->
+  <ItemGroup><Reference Include="$(GameDir)\Assembly-CSharp.dll;$(GameDir)\UnityStubs.dll;$(GameDir)\Waylith.dll;$(GameDir)\Waylith.UnityCompat.dll;$(GameDir)\Brutal.Core.Numerics.dll;$(GameDir)\Brutal.Core.Logging.dll;$(GameDir)\Microsoft.Extensions.Logging.Abstractions.dll" Private="false" /></ItemGroup>
+</Project>
