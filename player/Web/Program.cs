@@ -22,6 +22,14 @@ public static partial class Program
         if (a == null) return type + ": not found";
         try { RuntimeHelpers.RunClassConstructor(a.TypeHandle); return type + ": ok"; } catch (Exception e) { return type + ": " + e; }
     }
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void QuickStart() =>
+        Verse.LongEventHandler.QueueLongEvent(() => { Verse.Root_Play.SetupForQuickTestPlay(); RimWorld.PageUtility.InitGameStart(); }, "GeneratingMap", true, e => Console.WriteLine("START FAILED " + e));
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static string Ticks(int n)
+    {
+        var map = Verse.Find.CurrentMap; if (map == null) return "no map yet; " + Status(); var tm = Verse.Find.TickManager; var t = Stopwatch.StartNew(); double worst = 0;
+        for (int i = 0; i < n; i++) { double a = t.Elapsed.TotalMilliseconds; tm.DoSingleTick(); worst = Math.Max(worst, t.Elapsed.TotalMilliseconds - a); }
+        return $"{n} ticks, {t.Elapsed.TotalMilliseconds / n:F2} ms each, worst {worst:F0} ms; game tick {tm.TicksGame}; map {map.Size}; colonists {map.mapPawns.FreeColonistsSpawnedCount} [{string.Join(", ", map.mapPawns.FreeColonistsSpawned.Select(p => p.CurJob?.def.defName))}]; things {map.listerThings.AllThings.Count}; {Status()}";
+    }
     [JSExport] internal static void Trace() => InlineThreads.Trace = true;
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void Verbose() => Verse.Prefs.LogVerbose = true;
     [JSExport] internal static void LoadOnly(string path) { var a = System.Reflection.Assembly.LoadFrom(path); Console.WriteLine(a.GetTypes().Length + " types"); }

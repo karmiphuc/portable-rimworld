@@ -19,7 +19,7 @@ async function mount(FS) {
   }
   return index.files.length;
 }
-const frame = () => { if (!run) return; const t = performance.now(); try { P.Frame(); } catch (e) { return say('FRAME FAILED', e.stack || e); } const ms = performance.now() - t; if (ms > 1000 || n % 600 === 0) say('frame', n, ms.toFixed(0) + ' ms', P.Status(), 'heap', (rt.Module.HEAPU8.length / 1048576).toFixed(0) + 'MB', 'read', (bytesRead / 1048576).toFixed(0) + 'MB'); n++; setTimeout(frame, 0); };
+const frame = () => { if (!run) return; const t = performance.now(); try { P.Frame(); } catch (e) { return say('FRAME FAILED', e.stack || e); } const ms = performance.now() - t; if (ms > 1000 || n % 6000 === 0) say('frame', n, ms.toFixed(0) + ' ms', P.Status(), 'heap', (rt.Module.HEAPU8.length / 1048576).toFixed(0) + 'MB', 'read', (bytesRead / 1048576).toFixed(0) + 'MB'); n++; setTimeout(frame, 0); };
 onmessage = async ({ data }) => {
   if (data.call) { let r; try { r = await P[data.call](...(data.args || [])); } catch (e) { r = 'ERR ' + (e.stack || e); } return postMessage({ id: data.id, result: r }); }
   if ('run' in data) { run = data.run; if (run) frame(); return; }
