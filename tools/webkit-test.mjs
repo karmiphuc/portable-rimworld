@@ -16,6 +16,6 @@ const shot = n => page.screenshot({ path: path.join(root, 'work/webkit-' + n + '
 try {
   console.log('menu', await until(/loaded=True busy=False/, 150)); await wait(3000); await shot('menu'); console.log(await st());
   await page.evaluate(() => { call('QuickStart'); }); await wait(3000); console.log('map', await until(/busy=False state=Playing/, 300)); await wait(5000); await shot('map'); console.log(await st());
-  await page.evaluate(() => give({ input: [[0, 60, 1604, 0, 0], [1, 60, 1604, 0, 0], [2, 60, 1604, 0, 0]] })); await wait(1200); await shot('tap'); console.log(await page.evaluate(() => call('Ticks', 300))); console.log(await page.evaluate(() => call('SaveNow'))); await wait(4000); console.log(await page.evaluate(() => [...kept].map(([k, v]) => k + ' ' + v.length).join(', ')));
+  await page.evaluate(() => give({ input: [[6, 0, 0, 1, 0], [0, 60, 1604, 0, 0], [1, 60, 1604, 0, 0], [2, 60, 1604, 0, 0], [6, 0, 0, 0, 0]] })); await wait(1200); await shot('tap'); console.log(await page.evaluate(() => call('Ticks', 300))); console.log(await page.evaluate(() => call('SaveNow'))); await wait(4000); console.log(await page.evaluate(() => [...kept].map(([k, v]) => k + ' ' + v.length).join(', ')));
 } catch (e) { console.log('TEST', e.message.split('\n')[0]); }
 console.log((await page.evaluate(() => lines).catch(() => [])).filter(l => /frame |SHADER|LINK|format|target|FAILED|ALERT|graphics|OutOf|out of|held/.test(l)).join('\n')); await b.close();
