@@ -31,7 +31,7 @@ const frame = () => {
   if (!run) return; const t = lastFrame = performance.now(); try { P.Frame(); } catch (e) { postMessage({ alert: 'The game stopped: ' + String(e.message || e).slice(0, 300) }); return say('FRAME FAILED', e.stack || e); }
   if (sounds.length) { postMessage({ sounds }); sounds = []; }
   const ms = performance.now() - t; times[n % 120] = ms; if (ms > 1000 || n % 6000 === 0) say('frame', n, ms.toFixed(0) + ' ms', P.Status(), 'heap', (rt.Module.HEAPU8.length / 1048576).toFixed(0) + 'MB', 'read', (bytesRead / 1048576).toFixed(0) + 'MB'); n++;
-  if (!ready && /loaded=True busy=False/.test(P.Status())) { ready = true; postMessage({ ready }); } const y = P.Typing(); if (y !== typing) postMessage({ typing: typing = y });
+  if (!ready && /loaded=True busy=False/.test(P.Status())) { ready = true; postMessage({ ready }); } const want = P.Wants(), y = want === 1; if (want === 2) { run = false; store().then(() => postMessage({ quit: true })); return; } if (y !== typing) postMessage({ typing: typing = y });
   if (ready && t - lastKeep > 3000) store(); next();
 };
 function next() { let done = false; const go = () => { if (done) return; if (performance.now() - lastFrame < 14) { requestAnimationFrame(go); return; } done = true; clearTimeout(t); frame(); }, t = setTimeout(go, 120); requestAnimationFrame(go); }

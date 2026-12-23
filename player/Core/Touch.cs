@@ -7,6 +7,9 @@ public static class Touch
 {
     record struct Item(int Kind, float X, float Y, float A, float B);
     static readonly ConcurrentQueue<Item> waiting = new(); static bool started;
+    /// False once the last finger has left the glass. Hover tips would otherwise stay where the finger was.
+    public static bool Down = true; static System.Collections.IDictionary? tips;
+    public static void DropTips() { if (Down) return; tips ??= typeof(Verse.TooltipHandler).GetField("activeTips", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.GetValue(null) as System.Collections.IDictionary; tips?.Clear(); }
     public static void Add(int kind, float x, float y, float a, float b) => waiting.Enqueue(new(kind, x, y, a, b));
     public static void Feed()
     {
@@ -19,6 +22,7 @@ public static class Touch
                 case 0: InputSystem.QueueMouseMove(p); if (pressed) return; break;
                 case 1: InputSystem.QueueMouseMove(p); InputSystem.QueueMouseButton((int)e.A, true, p); pressed = true; break;
                 case 2: InputSystem.QueueMouseMove(p); InputSystem.QueueMouseButton((int)e.A, false, p); pressed = true; break;
+                case 6: Down = e.A != 0; break;
                 case 3: zoom += e.A; at = p; break;
                 case 4: InputSystem.QueueKeyChange((UnityEngine.InputSystem.Key)(int)e.A, e.B != 0); break;
                 case 5: InputSystem.QueueTextInput((char)(int)e.A); break;

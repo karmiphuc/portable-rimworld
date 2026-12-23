@@ -8,7 +8,7 @@ const w = window.w = new Worker('./worker.js', { type: 'module' }), waiting = ne
 const fail = m => { $('loading').hidden = true; $('error').textContent = m; $('error').hidden = false; if (playing) { document.body.append($('error')); $('error').style.cssText = 'position:fixed;left:16px;right:16px;bottom:16px;margin:0'; $('error').onclick = () => { $('error').hidden = true; }; } };
 w.onmessage = ({ data: d }) => {
   if (d.log) log(d.log); else if (d.sounds) sound.run(d.sounds); else if (d.soundAt !== undefined) sound.got(d.soundAt, d.bytes); else if (d.id) { waiting.get(d.id)?.(d); waiting.delete(d.id); }
-  else if ('progress' in d) $('bar').value = d.progress; else if (d.ready) $('loading').hidden = true; else if ('typing' in d) { typing = d.typing; $('keys').hidden = !typing || !touch; if (!typing) $('text').blur(); } else if (d.alert) fail(d.alert);
+  else if ('progress' in d) $('bar').value = d.progress; else if (d.ready) $('loading').hidden = true; else if ('typing' in d) { typing = d.typing; $('keys').hidden = !typing || !touch; if (!typing) $('text').blur(); } else if (d.quit) location.replace('./'); else if (d.alert) fail(d.alert);
 };
 w.onerror = e => { log('WORKER ERROR ' + e.message); fail('The player could not start: ' + e.message); };
 const ask = m => new Promise(r => { waiting.set(++id, r); w.postMessage({ id, ...m }); });
@@ -57,4 +57,4 @@ T.addEventListener('beforeinput', e => { e.preventDefault(); if (e.inputType.sta
 T.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); tap(2); T.blur(); } });
 T.addEventListener('blur', () => { scrollTo(0, 0); w.postMessage({ size: measure() }); });
 if (q.has('import') || q.has('auto') && !await readIndex()) await busy('Copying the test files.', () => job({ test: q.get('expansions') || '' }));
-await home(); if (q.has('auto')) play();
+await home(); if (!HTMLCanvasElement.prototype.transferControlToOffscreen || !navigator.storage?.getDirectory) { fail('This needs iPadOS 17 or newer, opened over https.'); $('play').disabled = true; } else if (q.has('auto')) play();

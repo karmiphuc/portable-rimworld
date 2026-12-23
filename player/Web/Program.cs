@@ -33,7 +33,7 @@ public static partial class Program
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static byte[] Font(int i) => Gui.FontFile(host!.DataPath, i == 0 ? "Calibri_tiny.TTF" : "Arial_medium.ttf");
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void Resize(int w, int h, double scale) => host!.Resize(w, h, (float)scale);
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void Input(int kind, double x, double y, double a, double b) => Touch.Add(kind, (float)x, (float)y, (float)a, (float)b);
-    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static bool Typing() => Gui.WantsText;
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static int Wants() => GameHost.Quitting ? 2 : Gui.WantsText ? 1 : 0;
     static int savedAt = -9999;
     /// Saves when the app goes to the background, because iPadOS may close it at any time after that.
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static string SaveNow()

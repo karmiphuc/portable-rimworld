@@ -1,0 +1,5 @@
+// Makes the one-file game pack for your own iPad from your own game folder: node tools/make-pack.mjs <game folder> <out file> [Royalty,Ideology]
+import fs from 'node:fs'; import path from 'node:path'; import { needed } from '../player/Web/wwwroot/needed.js';
+const [game, out, extra = ''] = process.argv.slice(2), expansions = extra.split(',').filter(Boolean), walk = (d, b = '') => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name), b + e.name + '/') : [b + e.name]);
+const files = walk(game).filter(f => needed(f, { expansions })), j = Buffer.from(JSON.stringify({ expansions, files: files.map(f => [f, fs.statSync(path.join(game, f)).size]) })), n = Buffer.alloc(4); n.writeUInt32LE(j.length);
+const o = fs.openSync(out, 'w'); fs.writeSync(o, Buffer.concat([Buffer.from('OWNPACK1'), n, j])); for (const f of files) { const b = fs.readFileSync(path.join(game, f)); for (let p = 0; p < b.length;) p += fs.writeSync(o, b, p); } fs.closeSync(o); console.log(files.length, 'files', (fs.statSync(out).size / 1048576).toFixed(0), 'MB');
