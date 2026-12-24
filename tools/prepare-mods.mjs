@@ -1,5 +1,6 @@
 // Prepares chosen mods from your own PC for the player: node tools/prepare-mods.mjs <out folder> <list file> <RimWorld Mods folder> <Workshop folder>
 // Mods are only read. Copies the parts for this game version in English, turns PNG pictures into DDS (the player has no PNG decoder) and refuses mods that need Harmony.
+// A line "mod.id as new.id = New name: folder, folder, file.dll" takes only those parts of a mod and makes a small separate mod of them; the original stays as it is. "-folder" leaves that folder out.
 import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:zlib';
 const [out, listFile, ...bases] = process.argv.slice(2), GAME = '1.7';
 if (path.basename(out) !== 'IpadMods') throw new Error('The out folder must be called IpadMods; it is emptied first.');
@@ -32,14 +33,37 @@ const about = d => { const f = path.join(d, 'About/About.xml'); if (!fs.existsSy
 const want = fs.readFileSync(listFile, 'utf8').split(/\r?\n/).map(l => l.replace(/#.*/, '').trim()).filter(Boolean), all = new Map();
 for (const b of bases) for (const e of fs.readdirSync(b, { withFileTypes: true })) if (e.isDirectory() && !e.name.startsWith('.')) { const a = about(path.join(b, e.name)); if (a?.id && !all.has(a.id.toLowerCase())) all.set(a.id.toLowerCase(), { ...a, dir: path.join(b, e.name), folder: e.name }); }
 fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true }); const active = [];
+function copy(from, keep, to) {
+  let bytes = 0; const names = new Set(keep.map(f => f.toLowerCase()));
+  for (const f of keep) {
+    if (/\.png$/i.test(f) && names.has(f.toLowerCase().replace(/png$/, 'dds'))) continue;
+    let b = fs.readFileSync(path.join(from, f)), t = f; if (/\.png$/i.test(f)) try { b = dds(png(b)); t = f.replace(/png$/i, 'dds'); } catch (e) { console.log('  picture skipped', f, e.message); continue; }
+    if (/\.xml$/i.test(f)) b = Buffer.from(b.toString('utf8').replace(/<JumpRange>/g, '<JumpRange MayRequire="Ludeon.RimWorld.Royalty">')); // a stat that only Royalty has
+    t = path.join(to, t); fs.mkdirSync(path.dirname(t), { recursive: true }); fs.writeFileSync(t, b); bytes += b.length;
+  }
+  return bytes;
+}
+const harmony = (d, files) => files.filter(f => /\.dll$/i.test(f) && fs.readFileSync(path.join(d, f)).includes('0Harmony'));
+function parts(id, newId, name, list) {
+  const m = all.get(id.toLowerCase()); if (!m) return console.log('NOT FOUND', id);
+  const not = list.filter(p => p[0] === '-').map(p => p.slice(1)), files = walk(m.dir).filter(f => /\.(xml|txt|dll|png|dds|wav|ogg|mp3)$/i.test(f) && !not.some(n => f === n || f.startsWith(n + '/'))), keep = [], folders = [''];
+  for (const p of list.filter(p => p[0] !== '-')) {
+    const got = files.filter(f => f === p || f.startsWith(p + '/') && (/^(Defs|Patches|Assemblies|Textures|Sounds|Languages\/English[^/]*)\//.test(f.slice(p.length + 1)) || /(^|\/)(Textures|Sounds)\//.test(p + '/')));
+    const bad = harmony(m.dir, got); if (!got.length) { console.log('PART NOT FOUND', p); continue; } if (bad.length) { console.log('NEEDS HARMONY, part skipped:', p); continue; }
+    keep.push(...got); if (got.some(f => /^(Defs|Patches|Assemblies|Textures|Sounds|Languages)\//.test(f.slice(p.length + 1))) && !/(^|\/)(Textures|Sounds)\//.test(p + '/')) folders.push(p);
+  }
+  const to = path.join(out, newId.replace(/\W+/g, '_')), bytes = copy(m.dir, keep, to), x = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;'); fs.mkdirSync(path.join(to, 'About'), { recursive: true });
+  fs.writeFileSync(path.join(to, 'About/About.xml'), `<?xml version="1.0" encoding="utf-8"?>\n<ModMetaData><name>${x(name)}</name><author>see ${x(m.name)}</author><packageId>${newId}</packageId><supportedVersions><li>${GAME}</li></supportedVersions><description>Selected parts of ${x(m.name)}, for this player only.</description></ModMetaData>\n`);
+  fs.writeFileSync(path.join(to, 'LoadFolders.xml'), `<?xml version="1.0" encoding="utf-8"?>\n<loadFolders><v${GAME}>${folders.map(f => `<li>${f || '/'}</li>`).join('')}</v${GAME}></loadFolders>\n`);
+  active.push(newId.toLowerCase()); console.log('ok', name, '|', folders.length - 1, 'parts,', keep.length, 'files', (bytes / 1048576).toFixed(1), 'MB');
+}
 for (const id of want) {
+  const pick = /^(\S+) as (\S+) = ([^:]+):(.+)$/.exec(id); if (pick) { parts(pick[1], pick[2], pick[3].trim(), pick[4].split(',').map(p => p.trim()).filter(Boolean)); continue; }
   const m = all.get(id.toLowerCase()); if (!m) { console.log('NOT FOUND', id); continue; }
   const files = walk(m.dir), versions = [...new Set(files.map(f => /^(\d\.\d)\//.exec(f)?.[1]).filter(Boolean))].filter(v => +v <= +GAME).sort((a, b) => b - a), folders = files.includes('LoadFolders.xml');
   const keep = files.filter(f => { const v = /^(\d\.\d)\//.exec(f)?.[1]; if (v && (folders ? +v < 1.6 : v !== versions[0])) return false; const lang = /(?:^|\/)Languages\/([^/]+)\//.exec(f)?.[1]; if (lang && !lang.startsWith('English')) return false; return /\.(xml|txt|dll|png|dds|wav|ogg|mp3)$/i.test(f) && (!f.startsWith('About/') || /^About\/(About\.xml|PublishedFileId\.txt)$/i.test(f)); });
-  if (keep.some(f => /\.dll$/i.test(f) && fs.readFileSync(path.join(m.dir, f)).includes('0Harmony'))) { console.log('NEEDS HARMONY, skipped:', m.name); continue; }
-  let bytes = 0, bad = 0; const names = new Set(keep.map(f => f.toLowerCase()));
-  for (const f of keep) { if (/\.png$/i.test(f) && names.has(f.toLowerCase().replace(/png$/, 'dds'))) continue; let b = fs.readFileSync(path.join(m.dir, f)), to = f; if (/\.png$/i.test(f)) try { b = dds(png(b)); to = f.replace(/png$/i, 'dds'); } catch (e) { bad++; console.log('  picture skipped', f, e.message); continue; } if (/\.xml$/i.test(f)) b = Buffer.from(b.toString('utf8').replace(/<JumpRange>/g, '<JumpRange MayRequire="Ludeon.RimWorld.Royalty">')); // a stat that only Royalty has
-    const t = path.join(out, m.folder.replace(/\W+/g, '_'), to); fs.mkdirSync(path.dirname(t), { recursive: true }); fs.writeFileSync(t, b); bytes += b.length; }
+  if (harmony(m.dir, keep).length) { console.log('NEEDS HARMONY, skipped:', m.name); continue; }
+  const bytes = copy(m.dir, keep, path.join(out, m.folder.replace(/\W+/g, '_')));
   active.push(m.id.toLowerCase()); console.log('ok', m.name, '|', keep.length, 'files', (bytes / 1048576).toFixed(1), 'MB', versions[0] || '');
 }
 fs.writeFileSync(path.join(out, 'active.txt'), active.join('\n'));

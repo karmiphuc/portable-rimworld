@@ -41,6 +41,12 @@ An iPad installs web apps only from an HTTPS address. `publish-player.cmd --name
     node tools/prepare-mods.mjs work/game/IpadMods mods.txt "<RimWorld>/Mods" "<Steam>/steamapps/workshop/content/294100"
     node tools/make-pack.mjs "<RimWorld>" dist-private/game.ownpack - work/game/IpadMods
 
+To take only some parts of a large mod, write a line like this. It makes a small separate mod and leaves the original alone; parts that need Harmony are skipped:
+
+    some.mod as my.small.mod = My small mod: 1.6/Traits, Textures/Traits, -1.6/Traits/Extras
+
+`Desktop <game folder> <save folder> 200 --mods` checks the mods on the PC: it makes 400 colonists, counts the added traits, and places every added item and building.
+
 Mods that need Harmony cannot run: Harmony rewrites compiled code in memory, which browsers do not allow. The tool names and skips them.
 
 ## Speed
