@@ -1,4 +1,5 @@
 import { listen } from './input.js';
+import { buttons } from './bar.js';
 import { readIndex, fromFolder, extras, choose, bundle } from './store.js';
 import { player } from './sound.js';
 const $ = id => document.getElementById(id), q = new URLSearchParams(location.search), o = window.o = $('o'), log = s => { o.textContent = (o.textContent + s + '\n').slice(-20000); }; o.hidden = !q.has('debug');
@@ -12,7 +13,7 @@ const w = window.w = new Worker('./worker.js', { type: 'module' }), waiting = ne
 const fail = m => { $('loading').hidden = true; $('error').textContent = m; $('error').hidden = false; if (playing) { document.body.append($('error')); $('error').style.cssText = 'position:fixed;left:16px;right:16px;bottom:16px;margin:0'; $('error').onclick = () => { $('error').hidden = true; }; } };
 w.onmessage = ({ data: d }) => {
   if (d.log) log(d.log); else if (d.sounds) sound.run(d.sounds); else if (d.soundAt !== undefined) sound.got(d.soundAt, d.bytes); else if (d.id) { waiting.get(d.id)?.(d); waiting.delete(d.id); }
-  else if ('progress' in d) $('bar').value = d.progress; else if (d.ready) $('loading').hidden = true; else if ('typing' in d) { typing = d.typing; $('keys').hidden = !typing || !touch; if (!typing) $('text').blur(); } else if (d.quit) location.replace('./'); else if (d.alert) fail(d.alert);
+  else if ('progress' in d) $('bar').value = d.progress; else if (d.ready) { $('loading').hidden = true; if (touch) bar?.first(); } else if ('hand' in d) { if (touch) bar?.state(d.hand); } else if ('typing' in d) { typing = d.typing; $('keys').hidden = !typing || !touch; if (!typing) $('text').blur(); } else if (d.quit) location.replace('./'); else if (d.alert) fail(d.alert);
 };
 w.onerror = e => { log('WORKER ERROR ' + e.message); fail('The player could not start: ' + e.message); };
 const ask = m => new Promise(r => { waiting.set(++id, r); w.postMessage({ id, ...m }); });
@@ -44,11 +45,11 @@ $('here').onclick = () => install({ files: choose(picked, wanted()), expansions:
 $('addSave').onchange = e => { const f = e.target.files[0]; if (f) busy('Adding the save.', () => job({ putSave: f })); e.target.value = ''; };
 
 // ---- play
-const measure = () => { const dpr = devicePixelRatio || 1, w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr); return { w, h, scale: Math.max(.75, Math.min(dpr, w / 1024, h / 700)), dpr }; };
-let send;
+const measure = () => { const dpr = devicePixelRatio || 1, w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr); return { w, h, scale: Math.max(.75, Math.min(dpr, w / 1024, h / 700), touch ? Math.min(w / 1024, h / 768) : 0), dpr, touch }; };
+let send, bar;
 function play() {
   if (playing) return; playing = true; $('home').hidden = true; $('loading').hidden = false; const view = $('view'); view.hidden = false; const off = view.transferControlToOffscreen();
-  w.postMessage({ start: true, bc: !q.has('nobc'), trace: q.has('trace'), canvas: off, first: measure() }, [off]); send = listen(view, w);
+  w.postMessage({ start: true, bc: !q.has('nobc'), trace: q.has('trace'), canvas: off, first: measure() }, [off]); bar = buttons((...e) => send(...e)); send = listen(view, w, bar);
   let wait; addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(() => { if (document.activeElement !== $('text')) w.postMessage({ size: measure() }); }, 120); });
   navigator.wakeLock?.request('screen').catch(() => {});
   document.addEventListener('visibilitychange', () => { const h = document.visibilityState === 'hidden'; if (q.has('stay')) return; w.postMessage(h ? { hide: true } : { show: true }); sound.hush(h); if (!h) navigator.wakeLock?.request('screen').catch(() => {}); });

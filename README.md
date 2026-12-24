@@ -9,7 +9,9 @@ Personal use only: never share the game pack or a build that contains game files
 2. Copy `game.ownpack` to the iPad (iCloud Drive, cable or USB stick).
 3. On the iPad (iPadOS 17 or newer), open the page in Safari, Share > Add to Home Screen, open it from there, choose the pack, press Play.
 
-Touch: one finger taps and drags, hold for a right click, two fingers move the map, pinch zooms. Leaving the app saves the colony as "Autosave-iPad".
+Touch: tap to select or press; near misses still pick the colonist. Drag to move the map, or to draw with a build tool; a single building follows above your finger until you press Place. Hold and lift for orders, hold and drag to select a group. Two fingers move and pinch the map at any time, and a two-finger tap cancels. Lists scroll with a flick. The buttons beside the map do what the keyboard does on a PC: pause, speed, group, add, draft, turn, place and cancel. Drag their grip to move them, tap it to fold them.
+
+Leaving the app saves the colony as "Autosave-iPad".
 
 ## Status
 Plays RimWorld 1.7 in desktop Chrome and in WebKit, Safari's engine, on a PC. **Not tried on a real iPad yet.**
@@ -45,6 +47,8 @@ To take only some parts of a large mod, write a line like this. It makes a small
 
     some.mod as my.small.mod = My small mod: 1.6/Traits, Textures/Traits, -1.6/Traits/Extras
 
+In a parts list, `-path` leaves a file or folder out, `used textures` copies only the pictures the kept files name, and `no XYZ_*` removes elements with such names. Definitions that need code which is not included are left out and listed.
+
 `Desktop <game folder> <save folder> 200 --mods` checks the mods on the PC: it makes 400 colonists, counts the added traits, and places every added item and building.
 
 Mods that need Harmony cannot run: Harmony rewrites compiled code in memory, which browsers do not allow. The tool names and skips them.
@@ -60,7 +64,7 @@ It draws 60 pictures a second while you touch, 30 while you watch and 15 while p
 
 ## Known limits
 - No Steam (it cannot exist on an iPad): no Workshop or achievements. The game treats this as "Steam not running".
-- Post effects, sound filters and videos are not supported. Expansions can be included but are untested.
+- Post effects, sound filters and videos are not supported. Royalty, Ideology and Odyssey start, play, save and load in Safari's engine; they need about 250 MB more memory. Biotech and Anomaly are untested.
 - Older iPads (before iPadOS 18.4) may not be able to decode the game's sounds and then play silently.
 
 ## Licence

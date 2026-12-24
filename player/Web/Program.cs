@@ -53,6 +53,7 @@ public static partial class Program
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static byte[] Font(int i) => Gui.FontFile(host!.DataPath, i == 0 ? "Calibri_tiny.TTF" : "Arial_medium.ttf");
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void Resize(int w, int h, double scale) => host!.Resize(w, h, (float)scale);
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void Input(int kind, double x, double y, double a, double b) => Touch.Add(kind, (float)x, (float)y, (float)a, (float)b);
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static int Hand() => Touch.State();
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static int Wants() => GameHost.Quitting ? 2 : Gui.WantsText ? 1 : 0;
     static int savedAt = -9999;
     /// Saves when the app goes to the background, because iPadOS may close it at any time after that.
@@ -61,6 +62,13 @@ public static partial class Program
         if (Verse.Current.ProgramState != Verse.ProgramState.Playing || Verse.LongEventHandler.AnyEventNowOrWaiting || Verse.GameDataSaveLoader.SavingIsTemporarilyDisabled) return "nothing to save";
         int now = Verse.Find.TickManager.TicksGame; if (now == savedAt) return "already saved"; var t = Stopwatch.StartNew(); var info = Verse.Current.Game.Info; Verse.GameDataSaveLoader.SaveGame(info.permadeathMode ? info.permadeathModeUniqueName : "Autosave-iPad"); savedAt = now; return $"saved in {t.ElapsedMilliseconds} ms";
     }
+    /// For tests: where the camera is, what is selected and which tool is in the hand; and picks a building to place.
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static string Look()
+    {
+        var m = Verse.Find.CurrentMap; if (m == null) return "no map"; var c = Verse.Find.CameraDriver; var sel = Verse.Find.Selector; var tool = Verse.Find.DesignatorManager.SelectedDesignator; var s = Verse.Prefs.UIScale; string At(Verse.IntVec3 q) { var v = Verse.UI.MapToUIPosition(q.ToVector3Shifted()); return $"{v.x:F0},{v.y:F0}"; }
+        return $"camera {c.MapPosition.x},{c.MapPosition.z} cell {Verse.UI.CurUICellSize():F1} | selected {string.Join("+", sel.SelectedObjects.Select(o => (o as Verse.Thing)?.LabelShort ?? o.GetType().Name))} | drafted {sel.SelectedPawns.Count(p => p.Drafted)} | tool {tool?.Label ?? "none"} | {Verse.Find.TickManager.CurTimeSpeed} | menu {Verse.Find.WindowStack.FloatMenu?.GetType().Name ?? "none"} | windows {string.Join(",", Verse.Find.WindowStack.Windows.Select(w => w.GetType().Name))} | blueprints {string.Join(";", m.listerThings.ThingsInGroup(Verse.ThingRequestGroup.Blueprint).Select(t => t.def.entityDefToBuild.label + "@" + At(t.Position) + t.Rotation.ToStringHuman()))} | people {string.Join(";", m.mapPawns.FreeColonistsSpawned.Select(p => p.LabelShort + "@" + At(p.Position)))} | hand {Touch.State()} scale {s:F2}";
+    }
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void Pick(string def) => Verse.Find.DesignatorManager.Select(def == "" ? new RimWorld.Designator_ZoneAddStockpile_Resources() : new RimWorld.Designator_Build(Verse.DefDatabase<Verse.ThingDef>.GetNamed(def)));
     [JSExport] internal static void Trace() => InlineThreads.Trace = true;
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void Verbose() => Verse.Prefs.LogVerbose = true;
     [JSExport] internal static void LoadOnly(string path) { var a = System.Reflection.Assembly.LoadFrom(path); Console.WriteLine(a.GetTypes().Length + " types"); }

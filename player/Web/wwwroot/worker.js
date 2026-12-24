@@ -7,7 +7,7 @@ import { writePack, openBundle } from './store.js';
 const t0 = performance.now(), say = (...a) => postMessage({ log: `${((performance.now() - t0) / 1000).toFixed(1)}s ${a.join(' ').slice(0, 1200)}` });
 for (const k of ['error', 'warn', 'log', 'info']) console[k] = (...a) => say(...a);
 self.addEventListener('unhandledrejection', e => say('REJECTED', e.reason?.stack || e.reason));
-let pack, sounds = [], ready = false, typing = false, lastKeep = 0, lastFrame = 0; const readAt = (b, at) => { bytesRead += b.length; return pack.read(b, { at }); };
+let pack, sounds = [], ready = false, typing = false, hand = 0, lastKeep = 0, lastFrame = 0; const readAt = (b, at) => { bytesRead += b.length; return pack.read(b, { at }); };
 const sound = { info: (at, size) => oggInfo(readAt, at, size).join(), start: (...a) => { sounds.push([0, ...a]); }, change: (id, ...a) => { sounds.push([1, id, ...a]); }, stop: id => { sounds.push([2, id]); } };
 const OPTIONS = ['--jiterpreter-table-size=65536', '--jiterpreter-wasm-bytes-limit=67108864'], ENV = {}; // room for more of the game to be compiled while it runs; the standard room fills up while a map is made
 let canvas, size, P, rt, run = true, n = 0, bytesRead = 0; const times = [];
@@ -32,7 +32,7 @@ const frame = () => {
   if (!run) return; const t = lastFrame = performance.now(); try { P.Frame(); } catch (e) { postMessage({ alert: 'The game stopped: ' + String(e.message || e).slice(0, 300) }); return say('FRAME FAILED', e.stack || e); }
   if (sounds.length) { postMessage({ sounds }); sounds = []; }
   const ms = performance.now() - t; times[n % 120] = ms; if (ms > 1000 || n % 6000 === 0) say('frame', n, ms.toFixed(0) + ' ms', P.Status(), 'heap', (rt.Module.HEAPU8.length / 1048576).toFixed(0) + 'MB', 'read', (bytesRead / 1048576).toFixed(0) + 'MB'); n++;
-  if (!ready && /loaded=True busy=False/.test(P.Status())) { ready = true; postMessage({ ready }); } if (n % 8 === 0) calm = P.Calm(); const want = P.Wants(), y = want === 1; if (want === 2) { run = false; store().then(() => postMessage({ quit: true })); return; } if (y !== typing) postMessage({ typing: typing = y });
+  if (!ready && /loaded=True busy=False/.test(P.Status())) { ready = true; postMessage({ ready }); } if (n % 8 === 0) calm = P.Calm(); if (ready && n % 4 === 0) { const h = P.Hand(); if (h !== hand) postMessage({ hand: hand = h }); } const want = P.Wants(), y = want === 1; if (want === 2) { run = false; store().then(() => postMessage({ quit: true })); return; } if (y !== typing) postMessage({ typing: typing = y });
   if (ready && t - lastKeep > 3000) store(); next();
 };
 // Smooth while a finger is down or was a moment ago; fewer pictures while watching, fewer still while paused. That leaves more time for the game itself and keeps the device cool.
@@ -57,6 +57,6 @@ onmessage = async ({ data }) => {
   if (!data.start) return;
   try {
     canvas = data.canvas; rt = await dotnet.withRuntimeOptions(data.options || OPTIONS).withEnvironmentVariables(data.env || ENV).create(); draw.setup(canvas, rt, say, data.bc); rt.setModuleImports('draw', draw); rt.setModuleImports('sound', sound); const G = (await rt.getAssemblyExports('Web.dll')).Player.Program; say('runtime ready, heap', rt.Module.HEAPU8.length >> 20, 'MB');
-    say(await mount(rt.Module.FS), 'files mounted,', await restore(rt.Module.FS, say), 'saved files'); if (data.trace) G.Trace(); G.Boot('/game', '/save'); P = G; /* taps before this point are ignored: they would load the game's code too early */ for (let i = 0; i < 3; i++) await draw.font(i, P.Font(i)); fit(data.first); say('booted, heap', rt.Module.HEAPU8.length >> 20, 'MB'); if (data.trace) { P.Frame(); P.Verbose(); } frame();
+    say(await mount(rt.Module.FS), 'files mounted,', await restore(rt.Module.FS, say), 'saved files'); if (data.trace) G.Trace(); G.Boot('/game', '/save'); P = G; /* taps before this point are ignored: they would load the game's code too early */ for (let i = 0; i < 3; i++) await draw.font(i, P.Font(i)); fit(data.first); if (data.first.touch) P.Input(6, 0, 0, 0, 1); say('booted, heap', rt.Module.HEAPU8.length >> 20, 'MB'); if (data.trace) { P.Frame(); P.Verbose(); } frame();
   } catch (e) { say('FAILED', e.stack || e); postMessage({ alert: String(e.message || e) }); }
 };

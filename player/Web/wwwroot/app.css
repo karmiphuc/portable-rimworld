@@ -17,3 +17,10 @@ footer{margin-top:auto;font-size:14px;color:var(--dim)}
 #text{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;border:0;padding:0;font-size:16px;pointer-events:none}
 #keys{position:fixed;right:12px;top:44%;width:56px;height:56px;padding:0;font-size:26px;border-radius:50%}
 #o{position:fixed;left:0;top:0;margin:0;padding:8px;white-space:pre-wrap;pointer-events:none;max-height:100%;overflow:hidden;font-size:11px;user-select:text}
+#ring{position:fixed;left:-34px;top:-34px;width:68px;height:68px;border:3px solid var(--go);border-radius:50%;pointer-events:none;box-shadow:0 0 0 1px #0008,inset 0 0 0 1px #0008}
+#bar2{position:fixed;right:calc(8px + env(safe-area-inset-right));top:13%;display:flex;flex-direction:column;gap:4px;padding:4px;background:#12181bd9;border:1px solid var(--line);border-radius:14px;touch-action:none}
+#bar2 button{width:56px;height:52px;min-height:0;padding:4px 0 3px;flex-direction:column;gap:1px;background:var(--panel);color:var(--text);border-radius:10px;font-size:11px;line-height:14px;touch-action:none}
+#bar2 button[aria-pressed=true],#bar2 [data-name=place]{background:var(--go);color:var(--go-ink)}#bar2 svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#grip{height:22px;margin:-2px 0;display:grid;place-items:center;touch-action:none}#grip:before{content:"";width:28px;height:4px;border-radius:2px;background:var(--dim)}
+#help{position:fixed;inset:0;background:#0009;display:grid;place-items:center;padding:20px}#help>div{max-width:560px;max-height:100%;overflow:auto;background:var(--ground);border:1px solid var(--line);border-radius:16px;padding:22px 24px}#help button{width:100%}
+.tips li{justify-content:flex-start;align-items:baseline;padding:6px 0}.tips b{flex:0 0 132px}.tips span{color:var(--dim)}
