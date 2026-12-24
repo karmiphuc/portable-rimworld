@@ -56,3 +56,6 @@ It draws 60 pictures a second while you touch, 30 while you watch and 15 while p
 - No Steam (it cannot exist on an iPad): no Workshop or achievements. The game treats this as "Steam not running".
 - Post effects, sound filters and videos are not supported. Expansions can be included but are untested.
 - Older iPads (before iPadOS 18.4) may not be able to decode the game's sounds and then play silently.
+
+## Licence
+MIT, see `LICENSE`. It covers the code in this repository only, not RimWorld, its files or any mod.
