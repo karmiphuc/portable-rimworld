@@ -1,6 +1,6 @@
 // Runs the game in WebKit (Safari's engine) at iPad size, using an already installed Playwright. The Windows build of WebKit has no private file
 // storage and no off-screen canvas, so this test stands in for those two and runs the worker's code on the page. Everything else is the real thing.
-import { createRequire } from 'node:module'; import path from 'node:path'; import os from 'node:os'; os.setPriority(os.constants.priority.PRIORITY_LOW); /* child programs inherit this, so other work on this PC goes first */ const { webkit } = createRequire('C:/tools/playwright/package.json')('playwright-core');
+import { playwright } from './local.mjs'; import path from 'node:path'; import os from 'node:os'; os.setPriority(os.constants.priority.PRIORITY_LOW); /* child programs inherit this, so other work on this PC goes first */ const { webkit } = playwright();
 const root = path.resolve(import.meta.dirname, '..'), wait = ms => new Promise(r => setTimeout(r, ms)), b = await webkit.launch({ headless: true }), page = await b.newPage({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2, hasTouch: true });
 page.on('pageerror', e => console.log('PAGE', e.message)); await page.route('**/shim', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><style>body{margin:0}canvas{width:1180px;height:820px;display:block}</style><canvas id=c></canvas>' })); await page.goto('http://localhost:8791/shim');
 await page.evaluate(async BC => {

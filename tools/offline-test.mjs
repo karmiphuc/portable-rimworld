@@ -1,8 +1,8 @@
 // Installs the player from a local address in Chrome, imports the private pack, goes offline and starts the game.
 // node tools/publish.mjs --local   (in another window), then: node tools/offline-test.mjs
-import { createRequire } from 'node:module'; import os from 'node:os'; import fs from 'node:fs'; import path from 'node:path';
+import { playwright } from './local.mjs'; import os from 'node:os'; import fs from 'node:fs'; import path from 'node:path';
 os.setPriority(os.constants.priority.PRIORITY_LOW);
-const { chromium } = createRequire('C:/tools/playwright/package.json')('playwright-core');
+const { chromium } = playwright();
 const root = path.resolve(import.meta.dirname, '..'), profile = fs.mkdtempSync(path.join(os.tmpdir(), 'homestead-')), url = process.argv[2] ?? 'http://127.0.0.1:8792/', logs = [], bad = [];
 const c = await chromium.launchPersistentContext(profile, { channel: 'chrome', headless: true, viewport: { width: 1180, height: 820 } });
 const open = async () => { const p = await c.newPage(); p.on('console', m => logs.push(m.text().slice(0, 200))); p.on('pageerror', e => logs.push('PAGEERROR ' + e.message)); await p.goto(url); return p; };

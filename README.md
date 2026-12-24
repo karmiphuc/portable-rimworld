@@ -1,4 +1,4 @@
-# Homestead Player
+# Portable RimWorld (Homestead Player)
 
 An empty player for a game you own. It contains no game code, art, sound or text.
 You import your own original RimWorld files once on the device, and it runs them unmodified, offline.
@@ -10,6 +10,16 @@ Personal use only: never share the game pack or a build that contains game files
 3. On the iPad (iPadOS 17 or newer), open the page in Safari, Share > Add to Home Screen, open it from there, choose the pack, press Play.
 
 Touch: one finger taps and drags, hold for a right click, two fingers move the map, pinch zooms. Leaving the app saves the colony as "Autosave-iPad".
+
+## Status
+Plays RimWorld 1.7 in desktop Chrome and in WebKit, Safari's engine, on a PC. **Not tried on a real iPad yet.**
+
+## Build
+You need Windows with Git Bash, Node 22 or newer, the .NET 10 SDK, `dotnet tool install -g ilspycmd` (its copy of Mono.Cecil is used) and your own RimWorld 1.7 for Windows.
+1. Copy your RimWorld folder to `work/game`. The build only compiles against it.
+2. `bash tools/build.sh`, then `node tools/serve.mjs` and open http://localhost:8791.
+
+The test tools also need Playwright, and publishing needs Wrangler: see `tools/local.mjs` for how to point to them.
 
 ## Parts
 - `player/Core`: the host (drawing, text, touch, sound, scenes, frame loop). `player/Web`: the browser version. `player/Desktop`: windowless test runner.
@@ -37,6 +47,8 @@ Mods that need Harmony cannot run: Harmony rewrites compiled code in memory, whi
 On the first start the player switches off plant sway, screen shake, smooth camera jumps, edge scrolling and gravship scenes, and autosaves every 3 days with 2 files. All of it can be switched back in the game's options.
 A new game starts with a 15% planet and a 200x200 map; larger ones can be chosen on the game's own screens. The tutorial keeps its own sizes.
 Memory is the tightest limit on an iPad. Large temporary buffers are given back at once, browser memory grows in small steps, and `player/Core/Leftovers.cs` empties map data that the game keeps but never reads again. A session with the suggested sizes (new game, planet view, save, load) peaks at 575 MB instead of 850 MB. `Census` in `player/Web/Census.cs` lists what is held in memory.
+
+Stress test: a colony with a 50x50 base, 143 people and animals, a raid and fires ran without errors at 553 MB. Eight loads in a row grew memory from 575 to 647 MB. In one of three runs of several minutes at top speed the WebKit test page crashed; browser memory was level in the other two and the cause is not known. `player/Web/Stress.cs` holds these tests.
 
 It draws 60 pictures a second while you touch, 30 while you watch and 15 while paused. `tools/bench.mjs` compares runtime settings on the same map; `tools/webkit-drive.mjs` lets you play in Safari's engine from a script.
 

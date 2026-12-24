@@ -62,7 +62,13 @@ public static unsafe class Textures
     static int next = 1; public static int Frame; public static int Loaded; public static long Pixels;
     public static int Largest = 2048; public const int White = 0, Glyphs = -1, Black = -2, Gray = -3;
     public static void Release(UnityEngine.RenderTexture rt) { if (rt.CoreTexture is { } c && known.TryGetValue(c, out var e) && e.IsTarget && e.W > 0) { Gpu.Device?.Free(e.Id); e.W = e.H = 0; } }
-    public static void Collect() { Frame++; lock (gone) while (gone.TryDequeue(out var id)) { Gpu.Device?.Free(id); } }
+    /// The engine reports a discarded render picture only if a PC graphics card made it, so the ones the game destroyed are looked for here. A colonist sheet is 16 MB and each load makes a new one.
+    static readonly List<(WeakReference<UnityEngine.RenderTexture> Of, Entry Entry)> targets = [];
+    public static void Collect()
+    {
+        Frame++; lock (gone) while (gone.TryDequeue(out var id)) { Gpu.Device?.Free(id); }
+        if (Frame % 60 == 0) targets.RemoveAll(t => { if (t.Of.TryGetTarget(out var rt) && rt != null && t.Entry.W > 0) return false; if (t.Entry.W > 0) { Gpu.Device?.Free(t.Entry.Id); t.Entry.W = t.Entry.H = 0; } return true; });
+    }
     static Entry For(object o) => known.GetValue(o, static _ => new Entry { Id = next++ });
     public static int Id(UnityEngine.Texture? t)
     {
@@ -71,7 +77,7 @@ public static unsafe class Textures
     }
     public static int Target(UnityEngine.RenderTexture rt)
     {
-        var e = For(rt.CoreTexture); if (e.W != rt.width || e.H != rt.height) { e.IsTarget = true; e.W = rt.width; e.H = rt.height; Gpu.Device!.Target(e.Id, e.W, e.H, rt.format is UnityEngine.RenderTextureFormat.ARGBHalf or UnityEngine.RenderTextureFormat.ARGBFloat ? 1 : 0); } return e.Id;
+        var e = For(rt.CoreTexture); if (e.W != rt.width || e.H != rt.height) { if (e.W == 0) targets.Add((new(rt), e)); e.IsTarget = true; e.W = rt.width; e.H = rt.height; Gpu.Device!.Target(e.Id, e.W, e.H, rt.format is UnityEngine.RenderTextureFormat.ARGBHalf or UnityEngine.RenderTextureFormat.ARGBFloat ? 1 : 0); } return e.Id;
     }
     public static int Id(Texture? t)
     {

@@ -10,17 +10,18 @@ static class Leftovers
     static readonly Action<UnityEngine.Mesh> flush = Call("FlushCompat"), discard = Call("DiscardCompatCache");
     static FieldInfo Of(Type t, string n) => t.GetField(n, All) ?? throw new MissingFieldException(t.Name, n);
     static Action<UnityEngine.Mesh> Call(string n) => typeof(UnityEngine.Mesh).GetMethod(n, All, Type.EmptyTypes)!.CreateDelegate<Action<UnityEngine.Mesh>>();
-    static readonly Stopwatch watch = new(); static Game? game; static int at, planetAt; static bool off = Environment.GetEnvironmentVariable("PLAYER_KEEP_ALL") == "1"; // for comparing in tests
+    static readonly Stopwatch watch = new(); static readonly WeakReference game = new(null), building = new(null); // weak, so that an old colony is not kept while the next one loads
+    static int at, planetAt; static bool off = Environment.GetEnvironmentVariable("PLAYER_KEEP_ALL") == "1"; // for comparing in tests
     public static int Emptied;
     /// A new or loaded map builds all its sections in one go. The engine reports every finished mesh, which is the chance to empty the sections before it, so that the peak stays low.
-    static Map? building; static int done, reports; static bool inside;
+    static int done, reports; static bool inside;
     public static void Watch() => Waylith.Graphics.Meshes.Mesh.UploadRequested += _ =>
     {
         if (off || inside || ++reports % 32 != 0 || Current.Game?.Maps is not { Count: > 0 } maps) return; inside = true;
         try
         {
             if (!LongEventHandler.AnyEventNowOrWaiting) { if (WorldRendererUtility.WorldRendered) for (int i = 0; i < 4; i++) Planet(); return; }
-            var map = maps[^1]; if (map.mapDrawer == null || sections.GetValue(map.mapDrawer) is not Section[,] all) return; if (map != building) { building = map; done = 0; }
+            var map = maps[^1]; if (map.mapDrawer == null || sections.GetValue(map.mapDrawer) is not Section[,] all) return; if (map != building.Target) { building.Target = map; done = 0; }
             int wide = all.GetLength(1); while (done + 1 < all.Length && all[(done + 1) / wide, (done + 1) % wide] != null) { Section(all[done / wide, done % wide]); done++; }
         }
         catch (Exception e) { off = true; Console.WriteLine("[leftovers] stopped: " + e); }
@@ -32,7 +33,7 @@ static class Leftovers
         if (off || Current.ProgramState != ProgramState.Playing || LongEventHandler.AnyEventNowOrWaiting || Find.CurrentMap is not { } map) return;
         try
         {
-            if (game != Current.Game) { game = Current.Game; at = planetAt = 0; WorldMaking(); }
+            if (game.Target != Current.Game) { game.Target = Current.Game; at = planetAt = 0; WorldMaking(); }
             if (sections.GetValue(map.mapDrawer) is not Section[,] all || all.Length == 0) return; watch.Restart();
             for (int n = 0; n < 4 && watch.Elapsed.TotalMilliseconds < 2; n++)
             {

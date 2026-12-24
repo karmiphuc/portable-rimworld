@@ -3,6 +3,8 @@ import { decode, shrink } from './bc.js';
 import { translate } from './glsl.js';
 let gl, rt, canvas, say = () => {}, bptc, s3tc;
 const textures = new Map(), targets = new Map(), meshes = new Map(); let white, black, gray, sheet, progQuad, vaoQuad, quadBuf, quadIdx, quadCap = 0, cur = 0, curW = 1, curH = 1;
+/// For tests: the largest pictures held, with their numbers.
+export const held = (n = 14) => [...textures].sort((a, b) => b[1].bytes - a[1].bytes).slice(0, n).map(([id, e]) => `${id}:${e.w}x${e.h}${e.fb ? ' target' : ''} ${(e.bytes / 1048576).toFixed(1)}`).join(', ');
 export const stats = { textures: 0, bytes: 0, meshes: 0, meshBytes: 0, shaders: 0, meshCalls: 0, quads: 0, calls: 0, lost: false };
 const u8 = () => rt.Module.HEAPU8;
 export function program(vs, fs) {
