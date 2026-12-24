@@ -1,4 +1,4 @@
-# Portable RimWorld (Homestead Player)
+# Portable RimWorld (Open RimWorld Web)
 
 An empty player for a game you own. It contains no game code, art, sound or text.
 You import your own original RimWorld files once on the device, and it runs them unmodified, offline.
@@ -32,7 +32,7 @@ The test tools also need Playwright, and publishing needs Wrangler: see `tools/l
 Sounds stay in storage until played, music streams, unused menu backdrops are left out, huge pictures are shrunk, and the PC-only picture sheets are skipped.
 
 ## Putting the player online
-An iPad installs web apps only from an HTTPS address. `publish-player.cmd` uploads the empty player to your own Cloudflare Pages account and prints the address. It stops if any game file is in the upload.
+An iPad installs web apps only from an HTTPS address. `publish-player.cmd --name=your-site-name` uploads the empty player to your own Cloudflare Pages account at `your-site-name.pages.dev`. The name is remembered for later updates. It stops if any game file is in the upload.
 `node tools/publish.mjs --check` checks without uploading, `--local` serves it on this PC as Cloudflare would, and `tools/offline-test.mjs` then installs it, imports the pack, goes offline and starts the game.
 
 ## Mods
