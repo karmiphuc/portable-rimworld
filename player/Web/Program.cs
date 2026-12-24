@@ -12,7 +12,7 @@ public static partial class Program
         AssemblyLoadContext.Default.Resolving += (c, n) => { var p = Path.Combine(game, n.Name + ".dll"); if (File.Exists(p)) return c.LoadFromAssemblyPath(p); Console.WriteLine($"[missing assembly] {n.Name}"); return null; };
         var seen = new HashSet<string>(); bool inside = false;
         AppDomain.CurrentDomain.FirstChanceException += (_, e) => { if (inside) return; inside = true; try { var x = e.Exception; var t = x.GetType().Name + ": " + x.Message + "\n" + string.Join("\n", (string.IsNullOrEmpty(x.StackTrace) ? string.Join("\n", Environment.StackTrace.Split((char)10).Skip(4)) : x.StackTrace).Split('\n').Take(5)); if (x is not DirectoryNotFoundException && seen.Count < 60 && seen.Add(t)) Console.WriteLine("[first] " + t); } catch { } finally { inside = false; } };
-        InlineThreads.Install(); Gpu.Device = new WebGpu();
+        InlineThreads.Install(); Archives.Install(Path.Combine(game, "Waylith.dll")); Gpu.Device = new WebGpu();
         Start(game, save);
     }
     [JSExport] internal static string Clean(string step) { var t = clock.ElapsedMilliseconds; GC.Collect(); GC.WaitForPendingFinalizers(); return $"clean after {step}: ok, {GC.GetTotalMemory(false) / 1048576} MB, {clock.ElapsedMilliseconds - t} ms"; }
@@ -32,8 +32,8 @@ public static partial class Program
         Verse.LongEventHandler.QueueLongEvent(() =>
         {
             if (seed != 0) Verse.Rand.PushState(seed); Verse.Current.ProgramState = Verse.ProgramState.Entry; Verse.Game.ClearCaches(); var g = Verse.Current.Game = new Verse.Game(); g.InitData = new Verse.GameInitData(); g.Scenario = RimWorld.ScenarioDefOf.Crashlanded.scenario; Verse.Find.Scenario.PreConfigure();
-            g.storyteller = new RimWorld.Storyteller(RimWorld.StorytellerDefOf.Cassandra, RimWorld.DifficultyDefOf.Rough); g.World = RimWorld.Planet.WorldGenerator.GenerateWorld(.15f, "test" + seed, RimWorld.Planet.OverallRainfall.Normal, RimWorld.Planet.OverallTemperature.Normal, RimWorld.Planet.OverallPopulation.Normal, RimWorld.Planet.LandmarkDensity.Normal);
-            Verse.Find.GameInitData.ChooseRandomStartingTile(); Verse.Find.GameInitData.mapSize = 200; Verse.Find.Scenario.PostIdeoChosen(); RimWorld.PageUtility.InitGameStart();
+            g.storyteller = new RimWorld.Storyteller(RimWorld.StorytellerDefOf.Cassandra, RimWorld.DifficultyDefOf.Rough); g.World = RimWorld.Planet.WorldGenerator.GenerateWorld(.15f, "test" + seed, RimWorld.Planet.OverallRainfall.Normal, RimWorld.Planet.OverallTemperature.Normal, RimWorld.Planet.OverallPopulation.Little, RimWorld.Planet.LandmarkDensity.SlightlyMoreSparse, GameHost.FewFactions());
+            Verse.Find.GameInitData.ChooseRandomStartingTile(); Verse.Find.GameInitData.mapSize = 175; Verse.Find.Scenario.PostIdeoChosen(); RimWorld.PageUtility.InitGameStart();
         }, "GeneratingMap", true, e => Console.WriteLine("START FAILED " + e));
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static string Ticks(int n)
     {

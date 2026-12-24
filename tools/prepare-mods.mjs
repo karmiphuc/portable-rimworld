@@ -27,10 +27,35 @@ export function png(b) {
   return { w, h, d: o };
 }
 const half = ({ w, h, d }) => { const W = Math.max(1, w >> 1), H = Math.max(1, h >> 1), o = Buffer.alloc(W * H * 4); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let r = 0, g = 0, b = 0, a = 0, pr = 0, pg = 0, pb = 0; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const p = (Math.min(h - 1, y * 2 + j) * w + Math.min(w - 1, x * 2 + i)) * 4, A = d[p + 3]; r += d[p]; g += d[p + 1]; b += d[p + 2]; a += A; pr += d[p] * A; pg += d[p + 1] * A; pb += d[p + 2] * A; } const t = (y * W + x) * 4; o[t] = a ? pr / a : r / 4; o[t + 1] = a ? pg / a : g / 4; o[t + 2] = a ? pb / a : b / 4; o[t + 3] = a / 4; } return { w: W, h: H, d: o }; };
+// Block compression (BC3) for the pictures made here: a quarter of the size.
+function bc3({ w, h, d }) {
+  const o = Buffer.alloc(((w + 3) >> 2) * ((h + 3) >> 2) * 16), p = new Float64Array(64), W = new Float64Array(16); let at = 0; const q = (v, n) => Math.max(0, Math.min(n, Math.round(v * n / 255)));
+  for (let by = 0; by < h; by += 4) for (let bx = 0; bx < w; bx += 4, at += 16) {
+    let lo = 255, hi = 0, sw = 0; const m = [0, 0, 0];
+    for (let i = 0; i < 16; i++) { const s = (Math.min(h - 1, by + (i >> 2)) * w + Math.min(w - 1, bx + (i & 3))) * 4; for (let c = 0; c < 4; c++) p[i * 4 + c] = d[s + c]; const a = d[s + 3]; lo = Math.min(lo, a); hi = Math.max(hi, a); W[i] = a / 255 + .02; sw += W[i]; for (let c = 0; c < 3; c++) m[c] += W[i] * d[s + c]; }
+    // alpha: two ends and six steps between them
+    o[at] = hi; o[at + 1] = lo; if (hi > lo) { let bits = 0n; for (let i = 0; i < 16; i++) { const k = Math.round((hi - p[i * 4 + 3]) * 7 / (hi - lo)); bits |= BigInt(k === 0 ? 0 : k === 7 ? 1 : k + 1) << BigInt(i * 3); } for (let i = 0; i < 6; i++) o[at + 2 + i] = Number(bits >> BigInt(i * 8) & 255n); }
+    // colour: the line through the block's colours that fits best, then its ends are fitted once more
+    for (let c = 0; c < 3; c++) m[c] /= sw; const v = [0, 0, 0, 0, 0, 0]; for (let i = 0; i < 16; i++) { const r = p[i * 4] - m[0], g = p[i * 4 + 1] - m[1], b = p[i * 4 + 2] - m[2], k = W[i]; v[0] += k * r * r; v[1] += k * r * g; v[2] += k * r * b; v[3] += k * g * g; v[4] += k * g * b; v[5] += k * b * b; }
+    let x = [v[0] + .01, v[3] + .01, v[5] + .01]; for (let n = 0; n < 8; n++) { const y = [v[0] * x[0] + v[1] * x[1] + v[2] * x[2], v[1] * x[0] + v[3] * x[1] + v[4] * x[2], v[2] * x[0] + v[4] * x[1] + v[5] * x[2]], l = Math.hypot(...y); if (l < 1e-6) break; x = y.map(t => t / l); }
+    let tl = 1e9, th = -1e9; for (let i = 0; i < 16; i++) { const t = (p[i * 4] - m[0]) * x[0] + (p[i * 4 + 1] - m[1]) * x[1] + (p[i * 4 + 2] - m[2]) * x[2]; tl = Math.min(tl, t); th = Math.max(th, t); }
+    let A = m.map((c, i) => c + x[i] * th), B = m.map((c, i) => c + x[i] * tl), best = null;
+    for (let n = 0; n < 2; n++) {
+      let a = q(A[0], 31) << 11 | q(A[1], 63) << 5 | q(A[2], 31), b = q(B[0], 31) << 11 | q(B[1], 63) << 5 | q(B[2], 31); if (a < b) { [a, b] = [b, a]; [A, B] = [B, A]; } const un = z => [(z >> 11) * 255 / 31, (z >> 5 & 63) * 255 / 63, (z & 31) * 255 / 31], ca = un(a), cb = un(b), cs = [ca, cb, ca.map((c, i) => (2 * c + cb[i]) / 3), ca.map((c, i) => (c + 2 * cb[i]) / 3)];
+      let err = 0, bits = 0; const T = [1, 0, 2 / 3, 1 / 3]; let aa = 0, ab = 0, bb = 0; const ax = [0, 0, 0], bx_ = [0, 0, 0];
+      for (let i = 0; i < 16; i++) { let k = 0, e = 1e12; for (let j = 0; j < 4; j++) { const z = (p[i * 4] - cs[j][0]) ** 2 + (p[i * 4 + 1] - cs[j][1]) ** 2 + (p[i * 4 + 2] - cs[j][2]) ** 2; if (z < e) { e = z; k = j; } } err += e * W[i]; bits = (bits | k << i * 2) >>> 0; const s = T[k], u = 1 - s; aa += W[i] * s * s; ab += W[i] * s * u; bb += W[i] * u * u; for (let c = 0; c < 3; c++) { ax[c] += W[i] * s * p[i * 4 + c]; bx_[c] += W[i] * u * p[i * 4 + c]; } }
+      if (!best || err < best.err) best = { err, a, b, bits }; const det = aa * bb - ab * ab; if (det < 1e-9) break; A = ax.map((c, i) => (c * bb - bx_[i] * ab) / det); B = bx_.map((c, i) => (c * aa - ax[i] * ab) / det);
+    }
+    o.writeUInt16LE(best.a, at + 8); o.writeUInt16LE(best.b, at + 10); o.writeUInt32LE(best.bits, at + 12);
+  }
+  return o;
+}
 function dds(img) {
   while (Math.max(img.w, img.h) > 512) img = half(img); const flip = ({ w, h, d }) => Buffer.concat(Array.from({ length: h }, (_, y) => d.subarray((h - 1 - y) * w * 4, (h - y) * w * 4))), levels = [flip(img)], H = Buffer.alloc(128);
   for (let m = img; m.w > 1 || m.h > 1;) levels.push(flip(m = half(m)));
-  [[0, 0x20534444], [4, 124], [8, 0x2100f], [12, img.h], [16, img.w], [20, img.w * 4], [28, levels.length], [76, 32], [80, 0x41], [88, 32], [92, 0xff], [96, 0xff00], [100, 0xff0000], [104, 0xff000000], [108, 0x401008]].forEach(([p, v]) => H.writeUInt32LE(v, p)); return Buffer.concat([H, ...levels]);
+  [[0, 0x20534444], [4, 124], [8, 0x2100f], [12, img.h], [16, img.w], [20, img.w * 4], [28, levels.length], [76, 32], [80, 0x41], [88, 32], [92, 0xff], [96, 0xff00], [100, 0xff0000], [104, 0xff000000], [108, 0x401008]].forEach(([p, v]) => H.writeUInt32LE(v, p));
+  if (img.w % 4 || img.h % 4 || img.w * img.h < 4096) return Buffer.concat([H, ...levels]);
+  const sizes = levels.map((d, i) => ({ d, w: Math.max(1, img.w >> i), h: Math.max(1, img.h >> i) })); [[8, 0xa1007], [20, img.w * img.h], [80, 4], [84, 0x35545844], [88, 0], [92, 0], [96, 0], [100, 0], [104, 0]].forEach(([p, v]) => H.writeUInt32LE(v, p)); return Buffer.concat([H, ...sizes.map(bc3)]);
 }
 const about = d => { const f = path.join(d, 'About/About.xml'); if (!fs.existsSync(f)) return null; const x = fs.readFileSync(f, 'utf8').replace(/<!--[\s\S]*?-->/g, '').replace(/<(modDep|load|incomp)\w*>[\s\S]*?<\/\1\w*>/g, ''); return { id: /<packageId>\s*([^<\s]+)/.exec(x)?.[1], name: /<name>([^<]+)/.exec(x)?.[1] }; };
 const want = fs.readFileSync(listFile, 'utf8').split(/\r?\n/).map(l => l.replace(/#.*/, '').trim()).filter(Boolean), all = new Map();

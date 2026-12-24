@@ -11,7 +11,7 @@ try {
   let p = await open(); const end = Date.now() + 90000;
   while (Date.now() < end && !await p.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated')) await p.waitForTimeout(500);
   console.log('installed', JSON.stringify(await state(p)));
-  await p.locator('input[type=file]').first().setInputFiles(path.join(root, 'dist-private/game.ownpack'));
+  await p.locator('input[type=file]').first().setInputFiles(path.resolve(process.env.PACK || path.join(root, 'dist-private/game.ownpack')));
   for (let i = 0; i < 120 && !/mods/.test((await state(p)).about || ''); i++) await p.waitForTimeout(1000);
   console.log('imported', JSON.stringify(await state(p)));
   await p.close(); await c.setOffline(true); c.on('requestfailed', r => bad.push(r.url())); p = await open(); await p.waitForTimeout(3000); console.log('opened offline', JSON.stringify(await state(p)));

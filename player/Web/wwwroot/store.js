@@ -1,5 +1,5 @@
 // Keeps the player's own files on the device: one pack file plus an index, in the browser's private storage.
-import { needed } from './needed.js';
+import { needed } from './needed.js'; import { press, unpress } from './lighter.js';
 const dir = () => navigator.storage.getDirectory(), MAGIC = 'OWNPACK1', must = ['Assembly-CSharp.dll', 'UnityStubs.dll', 'Waylith.dll', 'Assets.zip', 'Version.txt'];
 export async function readIndex() { try { return JSON.parse(await (await (await (await dir()).getFileHandle('game.json')).getFile()).text()); } catch { return null; } }
 /// Picks what is needed out of a chosen folder. Returns files with paths relative to the game folder.
@@ -11,13 +11,14 @@ export function fromFolder(list) {
 export const extras = files => [...new Set(files.map(f => /^Data\/([^/]+)\/Assets\.zip$/.exec(f.path)?.[1]).filter(n => n && n !== 'Core'))].sort();
 export function choose(files, expansions) { const keep = files.filter(f => needed(f.path, { expansions })); for (const m of must) if (!keep.some(f => f.path === m)) throw new Error(`${m} is missing. Choose the whole RimWorld folder.`); return keep; }
 /// One file holding everything, for carrying to the iPad.
-export function bundle(files, expansions) {
-  const keep = choose(files, expansions), j = new TextEncoder().encode(JSON.stringify({ expansions, files: keep.map(f => [f.path, f.size]) })), n = new Uint8Array(4); new DataView(n.buffer).setUint32(0, j.length, true);
-  return new Blob([MAGIC, n, j, ...keep.map(f => f.blob)], { type: 'application/octet-stream' });
+export async function bundle(files, expansions) {
+  const keep = choose(files, expansions), tight = []; for (const f of keep) tight.push(await press(f));
+  const j = new TextEncoder().encode(JSON.stringify({ expansions, files: keep.map((f, i) => tight[i] ? [f.path, f.size, tight[i].size] : [f.path, f.size]) })), n = new Uint8Array(4); new DataView(n.buffer).setUint32(0, j.length, true);
+  return new Blob([MAGIC, n, j, ...keep.map((f, i) => tight[i] ?? f.blob)], { type: 'application/octet-stream' });
 }
 export async function openBundle(file) {
   const h = new Uint8Array(await file.slice(0, 12).arrayBuffer()); if (new TextDecoder().decode(h.subarray(0, 8)) !== MAGIC) throw new Error('That is not a game pack made by this app.');
-  const n = new DataView(h.buffer).getUint32(8, true); if (n > 4e6) throw new Error('The game pack is damaged.'); const j = JSON.parse(await file.slice(12, 12 + n).text()); let at = 12 + n; const files = j.files.map(([path, size]) => { const blob = file.slice(at, at + size); at += size; return { path, size, blob }; });
+  const n = new DataView(h.buffer).getUint32(8, true); if (n > 4e6) throw new Error('The game pack is damaged.'); const j = JSON.parse(await file.slice(12, 12 + n).text()); let at = 12 + n; const files = j.files.map(([path, size, held = size]) => { const b = file.slice(at, at + held); at += held; return { path, size, blob: held === size ? b : unpress(b, size) }; });
   if (at !== file.size) throw new Error('The game pack is incomplete. Copy it again.'); return { expansions: j.expansions, files };
 }
 /// Worker only. The index is written last, so a broken import is never taken for a good one.

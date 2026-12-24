@@ -6,6 +6,7 @@ Personal use only: never share the game pack or a build that contains game files
 
 ## Use
 1. On the PC, open the page and choose the RimWorld folder, then "Save game pack for iPad". Or: `node tools/make-pack.mjs "<game folder>" dist-private/game.ownpack`
+   The pack holds a few songs; tick the box for all music, or add `music` to the end of the command. With FFmpeg on the PC the command also saves sounds at a lower quality. The base game with three expansions and 19 mods makes a 194 MB pack (253 MB on the device) instead of 508 MB.
 2. Copy `game.ownpack` to the iPad (iCloud Drive, cable or USB stick).
 3. On the iPad (iPadOS 17 or newer), open the page in Safari, Share > Add to Home Screen, open it from there, choose the pack, press Play.
 
@@ -31,7 +32,7 @@ The test tools also need Playwright, and publishing needs Wrangler: see `tools/l
 - Page switches for tests: `?debug` shows the log, `?auto` starts at once, `?nobc` acts like a device without PC texture formats, `?stay` keeps running when hidden, `?nosw` skips offline storage.
 
 ## How memory is kept down
-Sounds stay in storage until played, music streams, unused menu backdrops are left out, huge pictures are shrunk, and the PC-only picture sheets are skipped.
+Sounds stay in storage until played, music streams, the asset archives are read piece by piece from storage instead of being held in memory, expansion menu backdrops are left out, huge pictures are shrunk, and the PC-only picture sheets are skipped.
 
 ## Putting the player online
 An iPad installs web apps only from an HTTPS address. `publish-player.cmd --name=your-site-name` uploads the empty player to your own Cloudflare Pages account at `your-site-name.pages.dev`. The name is remembered for later updates. It stops if any game file is in the upload.
@@ -55,7 +56,7 @@ Mods that need Harmony cannot run: Harmony rewrites compiled code in memory, whi
 
 ## Speed
 On the first start the player switches off plant sway, screen shake, smooth camera jumps, edge scrolling and gravship scenes, and autosaves every 3 days with 2 files. All of it can be switched back in the game's options.
-A new game starts with a 15% planet and a 200x200 map; larger ones can be chosen on the game's own screens. The tutorial keeps its own sizes.
+A new game suggests a 15% planet, a 175x175 map, fewer towns and landmarks, and one faction of each kind (no rough outlanders, fierce or savage tribes). All of it can be changed on the game's own screens, where maps go from 150 to 275. The tutorial keeps its own sizes.
 Memory is the tightest limit on an iPad. Large temporary buffers are given back at once, browser memory grows in small steps, and `player/Core/Leftovers.cs` empties map data that the game keeps but never reads again. A session with the suggested sizes (new game, planet view, save, load) peaks at 575 MB instead of 850 MB. `Census` in `player/Web/Census.cs` lists what is held in memory.
 
 Stress test: a colony with a 50x50 base, 143 people and animals, a raid and fires ran without errors at 553 MB. Eight loads in a row grew memory from 575 to 647 MB. In one of three runs of several minutes at top speed the WebKit test page crashed; browser memory was level in the other two and the cause is not known. `player/Web/Stress.cs` holds these tests.
@@ -64,7 +65,7 @@ It draws 60 pictures a second while you touch, 30 while you watch and 15 while p
 
 ## Known limits
 - No Steam (it cannot exist on an iPad): no Workshop or achievements. The game treats this as "Steam not running".
-- Post effects, sound filters and videos are not supported. Royalty, Ideology and Odyssey start, play, save and load in Safari's engine; they need about 250 MB more memory. Biotech and Anomaly are untested.
+- Post effects, sound filters and videos are not supported. Royalty, Ideology and Odyssey start, play, save and load in Safari's engine; with those and 19 mods, memory is about 430 MB at the menu, 630 MB on a new map and 660 MB after a load. Biotech and Anomaly are untested.
 - Older iPads (before iPadOS 18.4) may not be able to decode the game's sounds and then play silently.
 
 ## Licence

@@ -2,6 +2,7 @@ import { listen } from './input.js';
 import { buttons } from './bar.js';
 import { readIndex, fromFolder, extras, choose, bundle } from './store.js';
 import { player } from './sound.js';
+import { lighten } from './lighter.js';
 const $ = id => document.getElementById(id), q = new URLSearchParams(location.search), o = window.o = $('o'), log = s => { o.textContent = (o.textContent + s + '\n').slice(-20000); }; o.hidden = !q.has('debug');
 if ('serviceWorker' in navigator && !q.has('nosw')) {
   const sw = navigator.serviceWorker, had = !!sw.controller; let swapped = false;
@@ -39,9 +40,11 @@ $('folder').onchange = e => {
   try { picked = fromFolder(e.target.files); $('error').hidden = true; const x = extras(picked); $('extras').replaceChildren(...x.map(n => { const l = document.createElement('label'), c = document.createElement('input'); c.type = 'checkbox'; c.value = n; c.onchange = sum; l.append(c, 'Include ' + n); return l; })); $('picked').hidden = false; sum(); } catch (x) { picked = null; $('picked').hidden = true; fail(x.message); } e.target.value = '';
 };
 const wanted = () => [...document.querySelectorAll('#extras input:checked')].map(c => c.value);
-function sum() { try { const k = choose(picked, wanted()); $('found').textContent = `Found your game. ${k.length} files, ${mb(k.reduce((a, f) => a + f.size, 0))} are needed; the rest is left out.${$('extras').childElementCount ? ' Expansions make loading slower and use more memory.' : ''}`; } catch (e) { fail(e.message); $('picked').hidden = true; } }
-$('save').onclick = () => { give(bundle(picked, wanted()), 'game.ownpack'); $('found').textContent = 'Saving game.ownpack. Copy it to your iPad, open this page there and choose it.'; };
-$('here').onclick = () => install({ files: choose(picked, wanted()), expansions: wanted() });
+let sums = 0;
+async function sum() { const n = ++sums; try { const k = await light(); if (n === sums) $('found').textContent = `Found your game. ${k.length} files, ${mb(k.reduce((a, f) => a + f.size, 0))} are needed; the rest is left out.${$('extras').childElementCount ? ' Expansions make loading slower and use more memory.' : ''}`; } catch (e) { fail(e.message); $('picked').hidden = true; } }
+const light = () => lighten(choose(picked, wanted()), { music: $('music').checked });
+$('save').onclick = () => busy('Making the game pack.', async () => { give(await bundle(await light(), wanted()), 'game.ownpack'); $('found').textContent = 'Saving game.ownpack. Copy it to your iPad, open this page there and choose it.'; });
+$('here').onclick = async () => { try { install({ files: await light(), expansions: wanted() }); } catch (e) { fail(e.message); } }; $('music').onchange = sum;
 $('addSave').onchange = e => { const f = e.target.files[0]; if (f) busy('Adding the save.', () => job({ putSave: f })); e.target.value = ''; };
 
 // ---- play

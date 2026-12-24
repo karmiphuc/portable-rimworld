@@ -47,6 +47,7 @@ public sealed class GameHost
         unity.World.RegisterExecutionOrder(typeof(Root_Entry), -50);
         unity.World.RegisterExecutionOrder(typeof(Root_Play), -20);
         if (Gpu.Device != null) { Atlases.Skip(); Leftovers.Watch(); }
+        MapSizes();
         Scenes.Register(unity.World); UnityEngine.Application.quitting += () => Quitting = booted;
         // While starting, the game asks to quit if the Windows Steam library cannot be loaded, which is never possible here. That request is not followed:
         // Steam stays "not available", exactly as when the game is started on a PC without Steam running, which the game allows.
@@ -56,18 +57,29 @@ public sealed class GameHost
     /// The main menu says each time it opens that Steam is not running. That is always so here, so its "Ignore" is chosen each time.
     void Ignore()
     {
+        if (UIMenuBackgroundManager.background is RimWorld.UI_BackgroundMain { overrideBGImage: not null } b) b.overrideBGImage = null; // the planet is the only backdrop that is copied
         if (LongEventHandler.AnyEventNowOrWaiting || Find.UIRoot is not { } root || root == menu) return; menu = root; string text = "SteamClientMissing".Translate();
         foreach (var d in Find.WindowStack.Windows.OfType<Dialog_MessageBox>().Where(d => (string)d.text == text).ToList()) d.Close(false);
     }
-    /// Suggests a small planet and the smallest standard map for a new game. Both are only the first choice on the game's own screens.
+    /// Suggests a smaller world for a new game: planet, map, number of factions, towns and landmarks. All are only the first choice on the game's own screens, where two smaller maps are offered too.
     void SmallWorld()
     {
         if (LongEventHandler.AnyEventNowOrWaiting || RimWorld.TutorSystem.TutorialMode) return; // the tutorial needs a forest that a small planet may not have
-        if (Find.GameInitData is { } g && g != setup) { setup = g; if (g.mapSize == 250) g.mapSize = 200; }
-        if (Find.WindowStack?.WindowOfType<RimWorld.Page_CreateWorldParams>() is { } p && p != page) { page = p; coverage?.SetValue(p, 0.15f); }
+        if (Find.GameInitData is { } g && g != setup) { setup = g; if (g.mapSize == 250) g.mapSize = 175; }
+        if (Find.WindowStack?.WindowOfType<RimWorld.Page_CreateWorldParams>() is { } p && p != page) { page = p; coverage?.SetValue(p, 0.15f); Fewer(p); }
     }
-    static readonly string[] known = ["[Steamworks.NET]", "Verse.ProfilerUI.ProfilerBootStart", "DllNotFoundException: libc", "HeroArt/MenuBG_"];
-    /// A few parts of the PC game cannot exist here: Steam, a profiler, a Windows memory call, and the backdrops of expansions that were not imported.
+    static readonly string[] twins = ["OutlanderRough", "TribeRough", "TribeSavage"]; // each has a near twin that stays: one outlander union, one tribe, pirates, and everyone the story or an expansion needs
+    const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    internal static List<RimWorld.FactionDef> FewFactions() => RimWorld.FactionGenerator.ConfigurableFactions.Where(d => d.startingCountAtWorldCreation > 0 && !twins.Contains(d.defName)).ToList();
+    static void Fewer(RimWorld.Page_CreateWorldParams p)
+    {
+        var t = typeof(RimWorld.Page_CreateWorldParams); foreach (var n in new[] { "factions", "initialFactions" }) if (t.GetField(n, own)?.GetValue(p) is List<RimWorld.FactionDef> f) f.RemoveAll(d => twins.Contains(d.defName));
+        t.GetField("population", own)?.SetValue(p, RimWorld.Planet.OverallPopulation.Little); t.GetField("landmarkDensity", own)?.SetValue(p, RimWorld.Planet.LandmarkDensity.SlightlyMoreSparse);
+    }
+    /// The game's list of map sizes starts at 200. It is fixed in the game, so the two largest, too heavy for a tablet, make room for two smaller ones.
+    static void MapSizes() { var s = RimWorld.Dialog_AdvancedGameConfig.MapSizes; if (s.AsSpan().SequenceEqual([200, 225, 250, 275, 300, 325])) new[] { 150, 175, 200, 225, 250, 275 }.CopyTo(s, 0); }
+    static readonly string[] known = ["[Steamworks.NET]", "Verse.ProfilerUI.ProfilerBootStart", "DllNotFoundException: libc", "HeroArt/MenuBG_", "] Patch operation Verse.", "Could not resolve cross-reference to "];
+    /// A few parts of the PC game cannot exist here: Steam, a profiler, a Windows memory call, and the menu backdrops of expansions, which are not copied. Mod patches made for another mod that is not here say so too.
     /// The game opens its log window for them. It is closed again only if there is nothing else in it.
     static void KnownLines()
     {

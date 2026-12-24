@@ -11,19 +11,21 @@ let pack, sounds = [], ready = false, typing = false, hand = 0, lastKeep = 0, la
 const sound = { info: (at, size) => oggInfo(readAt, at, size).join(), start: (...a) => { sounds.push([0, ...a]); }, change: (id, ...a) => { sounds.push([1, id, ...a]); }, stop: id => { sounds.push([2, id]); } };
 const OPTIONS = ['--jiterpreter-table-size=65536', '--jiterpreter-wasm-bytes-limit=67108864'], ENV = {}; // room for more of the game to be compiled while it runs; the standard room fills up while a map is made
 let canvas, size, P, rt, run = true, n = 0, bytesRead = 0; const times = [];
+const edits = new Map(), views = []; let far = 0; // far: the next free address outside the memory, once the engine's reader has been taught to ask for pieces
+const files = { edit: (path, at, bytes) => { edits.set(path, [at, bytes.slice()]); far = 0xE0000000; }, piece: (from, n, to) => { const v = views.find(v => from >= v.at && from + n <= v.at + v.size); if (!v) throw new Error('Pack entry lies outside the file'); v.read(rt.Module.HEAPU8, to, n, from - v.at); } };
 async function mount(FS) {
   const d = await navigator.storage.getDirectory(), index = JSON.parse(await (await (await d.getFileHandle('game.json')).getFile()).text());
-  const file = await d.getFileHandle('game.pack'), dirs = new Set(), own = new Set(index.expansions); pack = null;
+  const file = await d.getFileHandle('game.pack'), dirs = new Set(); pack = null;
   for (let i = 0; !pack; i++) try { pack = await file.createSyncAccessHandle(); } catch (e) { if (i > 40) throw new Error('The game is still open in another tab. Close it and try again.'); await new Promise(r => setTimeout(r, 250)); }
   for (const [path, at, full0] of index.files) {
-    const z = path.endsWith('Assets.zip') ? slim((b, p) => readAt(b, at + p), at, full0, n => { const m = /HeroArt\/MenuBG_(\w+)\./.exec(n); return m && !own.has(m[1]); }) : null, size = z ? z.size : full0; if (z) say(path, (full0 / 1048576).toFixed(0), 'MB, held as', (size / 1048576).toFixed(0), 'MB');
+    const z = path.endsWith('Assets.zip') ? slim((b, p) => readAt(b, at + p), at, full0, n => /HeroArt\/MenuBG_/.test(n)) : null, size = z ? z.size : full0; if (z) say(path, (full0 / 1048576).toFixed(0), 'MB, held as', (size / 1048576).toFixed(0), 'MB');
     const full = '/game/' + path.replace(/^IpadMods\//, 'Mods/'), parent = full.slice(0, full.lastIndexOf('/'));
     if (!dirs.has(parent)) { FS.mkdirTree(parent); dirs.add(parent); }
     FS.writeFile(full, new Uint8Array(0)); const node = FS.lookupPath(full).node, ops = node.stream_ops;
-    const read = (buf, off, len, pos) => { const k = Math.min(len, size - pos); if (k <= 0) return 0; const to = new Uint8Array(buf.buffer, buf.byteOffset + off, k); return z ? z.read(to, pos) : readAt(to, at + pos); };
+    const read = (buf, off, len, pos) => { const k = Math.min(len, size - pos); if (k <= 0) return 0; const to = new Uint8Array(buf.buffer, buf.byteOffset + off, k); const got = z ? z.read(to, pos) : readAt(to, at + pos), e = edits.get(full); if (e) for (let i = Math.max(0, e[0] - pos); i < k && pos + i < e[0] + e[1].length; i++) to[i] = e[1][pos + i - e[0]]; return got; };
     node.usedBytes = size; node.mode = (node.mode & ~0o777) | 0o444;
     node.stream_ops = { ...ops, read: (s, buf, off, len, pos) => read(buf, off, len, pos),
-      mmap: (s, len, pos) => { const ptr = rt.Module._malloc(len); if (!ptr) throw new FS.ErrnoError(48); if (len > 4e6) say('mapped', path, (len / 1048576).toFixed(1), 'MB'); read(rt.Module.HEAPU8, ptr, len, pos); return { ptr, allocated: true }; } };
+      mmap: (s, len, pos) => { if (z && far && pos === 0 && far + len < 0xFFFF0000) { const at = far; far += Math.ceil(len / 65536) * 65536; views.push({ at, size: len, read }); return { ptr: at, allocated: false }; } const ptr = rt.Module._malloc(len); if (!ptr) throw new FS.ErrnoError(48); if (len > 4e6) say('mapped', path, (len / 1048576).toFixed(1), 'MB'); read(rt.Module.HEAPU8, ptr, len, pos); return { ptr, allocated: true }; } };
   }
   return index.files.length;
 }
@@ -56,7 +58,7 @@ onmessage = async ({ data }) => {
   if (data.call) { let r; try { r = await P[data.call](...(data.args || [])); } catch (e) { r = 'ERR ' + (e.stack || e); } return postMessage({ id: data.id, result: r }); }
   if (!data.start) return;
   try {
-    canvas = data.canvas; rt = await dotnet.withRuntimeOptions(data.options || OPTIONS).withEnvironmentVariables(data.env || ENV).create(); draw.setup(canvas, rt, say, data.bc); rt.setModuleImports('draw', draw); rt.setModuleImports('sound', sound); const G = (await rt.getAssemblyExports('Web.dll')).Player.Program; say('runtime ready, heap', rt.Module.HEAPU8.length >> 20, 'MB');
+    canvas = data.canvas; rt = await dotnet.withRuntimeOptions(data.options || OPTIONS).withEnvironmentVariables(data.env || ENV).create(); draw.setup(canvas, rt, say, data.bc); rt.setModuleImports('draw', draw); rt.setModuleImports('sound', sound); rt.setModuleImports('files', files); const G = (await rt.getAssemblyExports('Web.dll')).Player.Program; say('runtime ready, heap', rt.Module.HEAPU8.length >> 20, 'MB');
     say(await mount(rt.Module.FS), 'files mounted,', await restore(rt.Module.FS, say), 'saved files'); if (data.trace) G.Trace(); G.Boot('/game', '/save'); P = G; /* taps before this point are ignored: they would load the game's code too early */ for (let i = 0; i < 3; i++) await draw.font(i, P.Font(i)); fit(data.first); if (data.first.touch) P.Input(6, 0, 0, 0, 1); say('booted, heap', rt.Module.HEAPU8.length >> 20, 'MB'); if (data.trace) { P.Frame(); P.Verbose(); } frame();
   } catch (e) { say('FAILED', e.stack || e); postMessage({ alert: String(e.message || e) }); }
 };
