@@ -19,7 +19,7 @@ if (has('local')) { run(['pages', 'dev', web, '--port', '8792', '--ip', '127.0.0
 if (!has('online')) { console.log('Checked only. Nothing was uploaded.'); process.exit(); }
 if (/not authenticated/i.test(run(['whoami'], { stdio: 'pipe' }).stdout) && run(['login']).status) stop('Signing in did not work.');
 const name = fs.existsSync(keep) ? fs.readFileSync(keep, 'utf8').trim() : `homestead-player-${randomBytes(3).toString('hex')}`, list = run(['pages', 'project', 'list', '--json'], { stdio: 'pipe' }); if (list.status) stop('Your projects could not be listed.');
-if (!list.stdout.includes(`"${name}"`) && run(['pages', 'project', 'create', name, '--production-branch', 'main']).status) stop('The site could not be made.'); fs.writeFileSync(keep, name);
+if (!list.stdout.includes(`"${name}"`) && run(['pages', 'project', 'create', name, '--production-branch', 'main', '--force']).status) stop('The site could not be made.'); fs.writeFileSync(keep, name);
 if (run(['pages', 'deploy', web, '--project-name', name, '--branch', 'main', '--commit-dirty=true']).status) stop('The upload did not work. Run this again.');
 const url = `https://${name}.pages.dev/`, want = hash(path.join(web, 'sw.js')); let ok = false;
 for (let i = 0; i < 20 && !ok; i++) { try { ok = createHash('sha256').update(Buffer.from(await (await fetch(url + 'sw.js', { cache: 'no-store' })).arrayBuffer())).digest('hex') === want; } catch { } if (!ok) await new Promise(r => setTimeout(r, 3000)); }
