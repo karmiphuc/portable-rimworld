@@ -1,7 +1,7 @@
 // Prepares your own game pack for the password-protected /download of your own site: node tools/private-pack.mjs [pack file]
 // It becomes encrypted parts in dist-private/download. The key stays in dist-private/pack-key.txt and is given to Cloudflare as a secret. For yourself only: never share the password.
 import { createCipheriv, createHash, randomBytes } from 'node:crypto'; import fs from 'node:fs'; import path from 'node:path';
-const root = path.resolve(import.meta.dirname, '..'), home = path.join(root, 'dist-private'), out = path.join(home, 'download'), file = process.argv[2] ?? path.join(home, 'light.ownpack'), PART = 8 << 20, keyFile = path.join(home, 'pack-key.txt');
+const root = path.resolve(import.meta.dirname, '..'), home = path.join(root, 'dist-private'), out = path.join(home, 'download'), file = process.argv[2] ?? path.join(home, 'game.ownpack'), PART = 8 << 20, keyFile = path.join(home, 'pack-key.txt');
 const pack = fs.readFileSync(file); if (pack.toString('latin1', 0, 8) !== 'OWNPACK1') throw new Error('That is not a game pack.');
 if (!fs.existsSync(keyFile)) fs.writeFileSync(keyFile, randomBytes(32).toString('hex')); const key = Buffer.from(fs.readFileSync(keyFile, 'utf8').trim(), 'hex'); if (key.length !== 32) throw new Error('pack-key.txt is damaged.');
 const id = createHash('sha256').update(key).update(pack).digest('hex').slice(0, 16), list = path.join(out, 'pack.json'), old = fs.existsSync(list) ? JSON.parse(fs.readFileSync(list, 'utf8')) : null;
