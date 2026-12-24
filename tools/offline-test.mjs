@@ -19,4 +19,4 @@ try {
   for (let i = 0; i < 300 && !ready; i++) { await p.waitForTimeout(1000); ready = await p.evaluate(() => document.getElementById('loading').hidden); }
   await p.waitForTimeout(8000); await p.screenshot({ path: path.join(root, 'work/offline.png') });
   console.log('started offline', ready, 'failed requests', bad.slice(0, 5), 'page errors', logs.filter(l => /PAGEERROR/.test(l)).slice(0, 5), JSON.stringify(await state(p)));
-} catch (e) { console.log('FAILED', e.message.slice(0, 600), logs.slice(-5)); } await c.close();
+} catch (e) { console.log('FAILED', e.message.slice(0, 600), logs.slice(-5)); } await c.close(); fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }); // it holds a copy of the private pack

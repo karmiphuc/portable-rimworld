@@ -24,6 +24,17 @@ public static partial class Program
     }
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void QuickStart(int seed) =>
         Verse.LongEventHandler.QueueLongEvent(() => { if (seed != 0) Verse.Rand.PushState(seed); Verse.Root_Play.SetupForQuickTestPlay(); RimWorld.PageUtility.InitGameStart(); }, "GeneratingMap", true, e => Console.WriteLine("START FAILED " + e));
+    /// For tests: rebuilds every section of the map, or stops the clock so that two pictures can be compared.
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static string Rebuild(bool all) { Verse.Find.TickManager.CurTimeSpeed = Verse.TimeSpeed.Paused; if (all) Verse.Find.CurrentMap.mapDrawer.WholeMapChanged(ulong.MaxValue); return Leftovers.Emptied + " pieces emptied so far"; }
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void LoadSave(string name) => Verse.GameDataSaveLoader.LoadGame(name);
+    /// For tests: a new game with the sizes the player suggests. The game's own quick start uses a planet and a map that are larger.
+    [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static void SmallStart(int seed) =>
+        Verse.LongEventHandler.QueueLongEvent(() =>
+        {
+            if (seed != 0) Verse.Rand.PushState(seed); Verse.Current.ProgramState = Verse.ProgramState.Entry; Verse.Game.ClearCaches(); var g = Verse.Current.Game = new Verse.Game(); g.InitData = new Verse.GameInitData(); g.Scenario = RimWorld.ScenarioDefOf.Crashlanded.scenario; Verse.Find.Scenario.PreConfigure();
+            g.storyteller = new RimWorld.Storyteller(RimWorld.StorytellerDefOf.Cassandra, RimWorld.DifficultyDefOf.Rough); g.World = RimWorld.Planet.WorldGenerator.GenerateWorld(.15f, "test" + seed, RimWorld.Planet.OverallRainfall.Normal, RimWorld.Planet.OverallTemperature.Normal, RimWorld.Planet.OverallPopulation.Normal, RimWorld.Planet.LandmarkDensity.Normal);
+            Verse.Find.GameInitData.ChooseRandomStartingTile(); Verse.Find.GameInitData.mapSize = 200; Verse.Find.Scenario.PostIdeoChosen(); RimWorld.PageUtility.InitGameStart();
+        }, "GeneratingMap", true, e => Console.WriteLine("START FAILED " + e));
     [JSExport, MethodImpl(MethodImplOptions.NoInlining)] internal static string Ticks(int n)
     {
         var map = Verse.Find.CurrentMap; if (map == null) return "no map yet; " + Status(); var tm = Verse.Find.TickManager; var t = Stopwatch.StartNew(); double worst = 0;

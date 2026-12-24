@@ -46,7 +46,7 @@ public sealed class GameHost
         unity.World.RegisterExecutionOrder(typeof(WorldCameraDriver), -103);
         unity.World.RegisterExecutionOrder(typeof(Root_Entry), -50);
         unity.World.RegisterExecutionOrder(typeof(Root_Play), -20);
-        if (Gpu.Device != null) Atlases.Skip();
+        if (Gpu.Device != null) { Atlases.Skip(); Leftovers.Watch(); }
         Scenes.Register(unity.World); UnityEngine.Application.quitting += () => Quitting = booted;
         // While starting, the game asks to quit if the Windows Steam library cannot be loaded, which is never possible here. That request is not followed:
         // Steam stays "not available", exactly as when the game is started on a PC without Steam running, which the game allows.
@@ -116,6 +116,7 @@ public sealed class GameHost
         if (!booted && PlayDataLoader.Loaded && !LongEventHandler.AnyEventNowOrWaiting) { booted = true; Lean(); KnownLines(); if (Gpu.Device != null) Atlases.Drop(); unity.Core.App.FireBootCompleted(); Prefs.EdgeScreenScroll = false; Prefs.UIScale = Scale; UI.ApplyUIScale(); }
         AudioListener.SyncToBackend(); AudioBackend.Current?.Update();
         if (Gui != null) { Textures.Collect(); bool scene = false; try { scene = meshes!.Frame(Screen.width, Screen.height); } catch (Exception e) { Console.WriteLine("[map] " + e); } Gpu.To(0, Color.black); if (scene) { Meshes.Show(Screen.width, Screen.height); Gui.Seal(); } Gui.Draw(); Gpu.Flush(); }
+        Leftovers.Step();
         UnityEngine.InputSystem.InputSystem.BeginFrame();
     }
 }

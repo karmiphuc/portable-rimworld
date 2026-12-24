@@ -56,7 +56,7 @@ onmessage = async ({ data }) => {
   if (data.call) { let r; try { r = await P[data.call](...(data.args || [])); } catch (e) { r = 'ERR ' + (e.stack || e); } return postMessage({ id: data.id, result: r }); }
   if (!data.start) return;
   try {
-    canvas = data.canvas; rt = await dotnet.withRuntimeOptions(data.options || OPTIONS).withEnvironmentVariables(data.env || ENV).create(); draw.setup(canvas, rt, say, data.bc); rt.setModuleImports('draw', draw); rt.setModuleImports('sound', sound); const G = (await rt.getAssemblyExports('Web.dll')).Player.Program; say('runtime ready');
-    say(await mount(rt.Module.FS), 'files mounted,', await restore(rt.Module.FS, say), 'saved files'); if (data.trace) G.Trace(); G.Boot('/game', '/save'); P = G; /* taps before this point are ignored: they would load the game's code too early */ for (let i = 0; i < 3; i++) await draw.font(i, P.Font(i)); fit(data.first); say('booted'); if (data.trace) { P.Frame(); P.Verbose(); } frame();
+    canvas = data.canvas; rt = await dotnet.withRuntimeOptions(data.options || OPTIONS).withEnvironmentVariables(data.env || ENV).create(); draw.setup(canvas, rt, say, data.bc); rt.setModuleImports('draw', draw); rt.setModuleImports('sound', sound); const G = (await rt.getAssemblyExports('Web.dll')).Player.Program; say('runtime ready, heap', rt.Module.HEAPU8.length >> 20, 'MB');
+    say(await mount(rt.Module.FS), 'files mounted,', await restore(rt.Module.FS, say), 'saved files'); if (data.trace) G.Trace(); G.Boot('/game', '/save'); P = G; /* taps before this point are ignored: they would load the game's code too early */ for (let i = 0; i < 3; i++) await draw.font(i, P.Font(i)); fit(data.first); say('booted, heap', rt.Module.HEAPU8.length >> 20, 'MB'); if (data.trace) { P.Frame(); P.Verbose(); } frame();
   } catch (e) { say('FAILED', e.stack || e); postMessage({ alert: String(e.message || e) }); }
 };

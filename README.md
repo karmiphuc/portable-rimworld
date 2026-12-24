@@ -36,6 +36,8 @@ Mods that need Harmony cannot run: Harmony rewrites compiled code in memory, whi
 ## Speed
 On the first start the player switches off plant sway, screen shake, smooth camera jumps, edge scrolling and gravship scenes, and autosaves every 3 days with 2 files. All of it can be switched back in the game's options.
 A new game starts with a 15% planet and a 200x200 map; larger ones can be chosen on the game's own screens. The tutorial keeps its own sizes.
+Memory is the tightest limit on an iPad. Large temporary buffers are given back at once, browser memory grows in small steps, and `player/Core/Leftovers.cs` empties map data that the game keeps but never reads again. A session with the suggested sizes (new game, planet view, save, load) peaks at 575 MB instead of 850 MB. `Census` in `player/Web/Census.cs` lists what is held in memory.
+
 It draws 60 pictures a second while you touch, 30 while you watch and 15 while paused. `tools/bench.mjs` compares runtime settings on the same map; `tools/webkit-drive.mjs` lets you play in Safari's engine from a script.
 
 ## Known limits

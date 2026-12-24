@@ -3,15 +3,15 @@
 import { createRequire } from 'node:module'; import path from 'node:path'; import fs from 'node:fs'; import os from 'node:os'; os.setPriority(os.constants.priority.PRIORITY_LOW); /* child programs inherit this, so other work on this PC goes first */ const { webkit } = createRequire('C:/tools/playwright/package.json')('playwright-core');
 const root = path.resolve(import.meta.dirname, '..'), wait = ms => new Promise(r => setTimeout(r, ms)), b = await webkit.launch({ headless: true }), page = await b.newPage({ viewport: { width: 1180, height: 820 }, deviceScaleFactor: 2, hasTouch: true });
 page.on('pageerror', e => console.log('PAGE', e.message)); await page.route('**/shim', r => r.fulfill({ contentType: 'text/html', body: '<!doctype html><style>body{margin:0}canvas{width:1180px;height:820px;display:block}</style><canvas id=c></canvas>' })); await page.goto('http://localhost:8791/shim');
-await page.evaluate(async BC => {
+await page.evaluate(async ({ BC, V }) => {
   window.fonts ??= document.fonts; window.OffscreenCanvas ??= function (w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
   window.lines = []; const list = await (await fetch('/game-list?expansions=')).json(), total = list.reduce((a, f) => a + f[1], 0), pack = new Uint8Array(total), files = []; let at = 0;
   for (const [p, n] of list) { pack.set(new Uint8Array(await (await fetch('/game/' + p.split('/').map(encodeURIComponent).join('/'))).arrayBuffer()), at); files.push([p, at, n]); at += n; }
   const kept = new Map(), access = name => ({ read: (b, { at }) => { b.set(pack.subarray(at, at + b.length)); return b.length; }, write: b => { kept.set(name, b.slice()); return b.length; }, truncate() { }, flush() { }, close() { } }), dir = { removeEntry: async n => kept.delete(n), async *entries() { }, getDirectoryHandle: async () => dir, getFileHandle: async name => ({ getFile: async () => new Blob([JSON.stringify({ total, expansions: [], files })]), createSyncAccessHandle: async () => access(name) }) };
   Object.defineProperty(navigator, 'storage', { value: { getDirectory: async () => dir } }); window.kept = kept; const waiting = new Map(); let id = 0; window.sounds = 0;
   window.postMessage = m => { if (m.log) lines.push(m.log); if (m.alert) lines.push('ALERT ' + m.alert); if (m.sounds) sounds += m.sounds.length; if (m.id) { waiting.get(m.id)(m.result); } }; await import('/worker.js'); const handler = window.onmessage; window.onmessage = null;
-  window.call = (name, ...args) => new Promise(r => { waiting.set(++id, r); handler({ data: { id, call: name, args } }); }); window.give = data => handler({ data }); const size = { w: 2360, h: 1640, scale: 2 }; give({ start: true, bc: BC, canvas: document.getElementById('c'), first: size });
-}, process.argv.includes('bc'));
+  window.call = (name, ...args) => new Promise(r => { waiting.set(++id, r); handler({ data: { id, call: name, args } }); }); window.give = data => handler({ data }); const size = { w: 2360, h: 1640, scale: 2 }; give({ start: true, ...V, bc: BC, canvas: document.getElementById('c'), first: size });
+}, { BC: process.argv.includes('bc'), V: JSON.parse(process.env.PLAYER || '{}') });
 const file = path.join(root, 'work/drive.txt'), say = s => fs.appendFileSync(path.join(root, 'work/drive.log'), s + '\n'); if (!fs.existsSync(file)) fs.writeFileSync(file, '');
 const send = l => page.evaluate(l => give({ input: l }), l);
 for (; ;) {

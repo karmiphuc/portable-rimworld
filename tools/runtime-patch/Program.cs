@@ -61,4 +61,10 @@ var isPlat = os.Methods.Single(x => x.Name == "IsOSPlatform" && x.Parameters.Cou
 var eq = m.GetType("System.String").Methods.Single(x => x.Name == "Equals" && x.IsStatic && x.Parameters.Count == 3);
 var q = isPlat.Body.GetILProcessor(); var f0 = isPlat.Body.Instructions[0];
 foreach (var i in new[] { q.Create(OpCodes.Ldarg_0), q.Create(OpCodes.Ldstr, "LINUX"), q.Create(OpCodes.Ldc_I4_5), q.Create(OpCodes.Call, eq), q.Create(OpCodes.Brfalse, f0), q.Create(OpCodes.Ldc_I4_1), q.Create(OpCodes.Ret) }) q.InsertBefore(f0, i);
+// .NET keeps returned buffers for reuse. A few files unpacked at the start left 133 MB of empty ones behind, so buffers over 1 MB are dropped instead.
+var ret = m.GetType("System.Buffers.SharedArrayPool`1").Methods.Single(x => x.Name == "Return" && x.Parameters.Count == 2); { var il = ret.Body.GetILProcessor(); var first = ret.Body.Instructions[0];
+    foreach (var i in new[] { il.Create(OpCodes.Ldarg_1), il.Create(OpCodes.Brfalse, first), il.Create(OpCodes.Ldarg_1), il.Create(OpCodes.Ldlen), il.Create(OpCodes.Conv_I4), il.Create(OpCodes.Ldc_I4, 1048576), il.Create(OpCodes.Ble, first), il.Create(OpCodes.Ret) }) il.InsertBefore(first, i); }
+// It also rounds a request up to a power of two: a 34 MB picture took 64 MB, several times over. Since large ones are not reused, they are made to measure.
+var rent = m.GetType("System.Buffers.SharedArrayPool`1").Methods.Single(x => x.Name == "Rent" && x.Parameters.Count == 1); { var il = rent.Body.GetILProcessor(); var first = rent.Body.Instructions[0];
+    foreach (var i in new[] { il.Create(OpCodes.Ldarg_1), il.Create(OpCodes.Ldc_I4, 1048576), il.Create(OpCodes.Ble, first), il.Create(OpCodes.Ldarg_1), il.Create(OpCodes.Newarr, rent.DeclaringType.GenericParameters[0]), il.Create(OpCodes.Ret) }) il.InsertBefore(first, i); }
 m.Write(dst); Console.WriteLine($"patched {n}");
