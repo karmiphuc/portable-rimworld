@@ -38,6 +38,9 @@ Sounds stay in storage until played, music streams, the asset archives are read 
 An iPad installs web apps only from an HTTPS address. `publish-player.cmd --name=your-site-name` uploads the empty player to your own Cloudflare Pages account at `your-site-name.pages.dev`. The name is remembered for later updates. It stops if any game file is in the upload.
 `node tools/publish.mjs --check` checks without uploading, `--local` serves it on this PC as Cloudflare would, and `tools/offline-test.mjs` then installs it, imports the pack, goes offline and starts the game.
 
+### Your own pack on your own site
+`node tools/private-pack.mjs` turns your pack into encrypted parts. After that `publish-player.cmd` uploads them too, asks you for a password the first time, and the player shows a "Private download" that signs in at `/download` and installs the pack directly. The key and password are Cloudflare secrets and are never in the site's files. This is a private copy for the owner of the game: do not share the password. `tools/private-test.mjs` tests it against `--local`.
+
 ## Mods
 `mods.txt` lists the mods to include, by package id. Mods are read from your own folders, never changed there, and end up only in your private pack:
 

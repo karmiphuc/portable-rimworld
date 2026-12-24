@@ -21,6 +21,21 @@ export async function openBundle(file) {
   const n = new DataView(h.buffer).getUint32(8, true); if (n > 4e6) throw new Error('The game pack is damaged.'); const j = JSON.parse(await file.slice(12, 12 + n).text()); let at = 12 + n; const files = j.files.map(([path, size, held = size]) => { const b = file.slice(at, at + held); at += held; return { path, size, blob: held === size ? b : unpress(b, size) }; });
   if (at !== file.size) throw new Error('The game pack is incomplete. Copy it again.'); return { expansions: j.expansions, files };
 }
+/// Worker only. Fetches the owner's own pack from the password-protected part of their site, part by part, so a broken connection does not start again from zero.
+export async function fetchPack(progress) {
+  const get = async p => { const r = await fetch('/download/' + p, { cache: 'no-store' }); if (r.status === 401) throw new Error('Sign in again to download.'); if (!r.ok) throw new Error('The download stopped. Try again; it continues where it was.'); return r; };
+  const m = await (await get('pack.json')).json(), key = await crypto.subtle.importKey('raw', Uint8Array.from((await (await get('key')).text()).match(/../g), h => parseInt(h, 16)), 'AES-GCM', false, ['decrypt']);
+  const d = await dir(), name = 'incoming-' + m.id, old = []; for await (const n of d.keys()) if (n.startsWith('incoming-') && n !== name) old.push(n); for (const n of old) await d.removeEntry(n);
+  const h = await d.getFileHandle(name, { create: true }), out = await h.createSyncAccessHandle();
+  try {
+    for (let i = Math.floor(out.getSize() / m.partSize); i < m.parts.length; i++) {
+      const { file, iv } = m.parts[i]; let b; for (let n = 0; ; n++) try { b = await (await get(file)).arrayBuffer(); break; } catch (e) { if (n > 2 || /Sign in/.test(e.message)) throw e.message.startsWith('The download') || /Sign in/.test(e.message) ? e : new Error('The download stopped. Try again; it continues where it was.'); await new Promise(r => setTimeout(r, 1500)); }
+      const c = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: Uint8Array.from(atob(iv), x => x.charCodeAt(0)), additionalData: new TextEncoder().encode(`${m.id}/${i}`) }, key, b)); if (out.write(c, { at: i * m.partSize }) !== c.length) throw new Error('The device ran out of space.'); out.flush(); progress((i + 1) / m.parts.length);
+    }
+    if (out.getSize() !== m.size) { out.truncate(0); throw new Error('The download was damaged. Try again.'); }
+  } finally { out.close(); }
+  return { file: await h.getFile(), done: () => d.removeEntry(name).catch(() => {}) };
+}
 /// Worker only. The index is written last, so a broken import is never taken for a good one.
 export async function writePack(files, expansions, progress = () => {}) {
   const keep = choose(files, expansions), total = keep.reduce((a, f) => a + f.size, 0), d = await dir(); await d.removeEntry('game.json').catch(() => {});

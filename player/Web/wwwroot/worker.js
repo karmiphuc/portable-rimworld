@@ -3,7 +3,7 @@ import { dotnet } from './_framework/dotnet.js';
 import * as draw from './draw.js';
 import { slim, oggInfo } from './slim.js';
 import { restore, keep } from './saves.js';
-import { writePack, openBundle } from './store.js';
+import { writePack, openBundle, fetchPack } from './store.js';
 const t0 = performance.now(), say = (...a) => postMessage({ log: `${((performance.now() - t0) / 1000).toFixed(1)}s ${a.join(' ').slice(0, 1200)}` });
 for (const k of ['error', 'warn', 'log', 'info']) console[k] = (...a) => say(...a);
 self.addEventListener('unhandledrejection', e => say('REJECTED', e.reason?.stack || e.reason));
@@ -41,6 +41,7 @@ const frame = () => {
 let touched = 0, calm = 0; const pace = () => { const quiet = performance.now() - touched; return !ready || calm === 0 || quiet < 1200 ? 14 : calm === 2 && quiet > 4000 ? 64 : 31; };
 function next() { let done = false; const go = () => { if (done) return; if (performance.now() - lastFrame < pace()) { requestAnimationFrame(go); return; } done = true; clearTimeout(t); frame(); }, t = setTimeout(go, 120); requestAnimationFrame(go); }
 async function jobs(data) {
+  if (data.fetch) { const f = await fetchPack(p => postMessage({ progress: p * .8 })), b = await openBundle(f.file), r = await writePack(b.files, b.expansions, (at, total) => postMessage({ progress: .8 + .2 * at / total })); await f.done(); return r; }
   if (data.pack || data.files) { const b = data.pack ? await openBundle(data.pack) : data; let last = 0; const r = await writePack(b.files, b.expansions, (at, total) => { const t = performance.now(); if (t - last > 100 || at === total) { last = t; postMessage({ progress: at / total }); } }); return r; }
   if (data.test !== undefined) { const list = await (await fetch('/game-list?expansions=' + data.test)).json(); return writePack(list.map(([path, size]) => ({ path, size, blob: async () => (await fetch('/game/' + path.split('/').map(encodeURIComponent).join('/'))).blob() })), data.test.split(',').filter(Boolean)); }
   if (data.putSave) { const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('saves', { create: true }), h = await (await d.getFileHandle(encodeURIComponent('Saves/' + data.putSave.name), { create: true })).createSyncAccessHandle(); try { h.truncate(0); h.write(new Uint8Array(await data.putSave.arrayBuffer()), { at: 0 }); h.flush(); } finally { h.close(); } return true; }

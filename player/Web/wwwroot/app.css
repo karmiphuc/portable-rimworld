@@ -6,7 +6,7 @@ html,body{margin:0;height:100%;background:var(--ground);color:var(--text);font:1
 header{display:flex;gap:20px;align-items:center}header img{border-radius:16px}h1{font-size:28px;line-height:1.2;margin:0}h2{font-size:20px;margin:0 0 6px}p{margin:0;color:var(--dim)}header p{margin-top:4px}
 .row{display:flex;flex-wrap:wrap;gap:12px;margin-top:16px}
 button,.btn{appearance:none;font:inherit;font-weight:600;min-height:48px;padding:11px 20px;border:1px solid transparent;border-radius:10px;background:var(--go);color:var(--go-ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;position:relative}
-.alt{background:var(--panel);color:var(--text);border-color:var(--line)}button:active,.btn:active{filter:brightness(.88)}button:focus-visible,.btn:focus-within,summary:focus-visible{outline:3px solid #8ec7d2;outline-offset:2px}button:disabled{opacity:.5}
+.btn{text-decoration:none}.alt{background:var(--panel);color:var(--text);border-color:var(--line)}button:active,.btn:active{filter:brightness(.88)}button:focus-visible,.btn:focus-within,summary:focus-visible{outline:3px solid #8ec7d2;outline-offset:2px}button:disabled{opacity:.5}
 .btn input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer;font-size:0}
 .big{width:100%;font-size:22px;min-height:64px;margin-bottom:10px}
 #picked{margin-top:20px;padding:18px;background:var(--panel);border-radius:12px}#extras label,#allMusic{display:flex;gap:10px;align-items:center;min-height:44px}#extras input,#allMusic input{width:22px;height:22px;accent-color:var(--go)}

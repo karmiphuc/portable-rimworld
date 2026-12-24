@@ -5,6 +5,6 @@ self.addEventListener('install', e => e.waitUntil((async () => { const c = await
 self.addEventListener('message', e => { if (e.data === 'use') self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil((async () => { for (const k of await caches.keys()) if (k !== V) await caches.delete(k); await self.clients.claim(); })()));
 self.addEventListener('fetch', e => {
-  const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/game')) return;
+  const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/game') || u.pathname.startsWith('/download')) return;
   e.respondWith((async () => { const c = await caches.open(V), k = u.pathname.endsWith('/') ? './' : u.pathname; return await c.match(k) || fetch(e.request); })());
 });

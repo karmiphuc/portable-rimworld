@@ -44,6 +44,10 @@ let sums = 0;
 async function sum() { const n = ++sums; try { const k = await light(); if (n === sums) $('found').textContent = `Found your game. ${k.length} files, ${mb(k.reduce((a, f) => a + f.size, 0))} are needed; the rest is left out.${$('extras').childElementCount ? ' Expansions make loading slower and use more memory.' : ''}`; } catch (e) { fail(e.message); $('picked').hidden = true; } }
 const light = () => lighten(choose(picked, wanted()), { music: $('music').checked });
 $('save').onclick = () => busy('Making the game pack.', async () => { give(await bundle(await light(), wanted()), 'game.ownpack'); $('found').textContent = 'Saving game.ownpack. Copy it to your iPad, open this page there and choose it.'; });
+$('fetch').onclick = () => busy('Downloading your game. Keep this page open.', async () => { await navigator.storage.persist?.(); await job({ fetch: true }); }).then(locked);
+// Only a site whose owner has set up a private download answers this; everywhere else the section stays hidden.
+async function locked() { let s; try { s = await (await fetch('/download/state', { cache: 'no-store' })).json(); } catch { } $('private').hidden = !s?.privatePack; $('fetch').hidden = !s?.signedIn; $('signIn').hidden = !!s?.signedIn; }
+locked();
 $('here').onclick = async () => { try { install({ files: await light(), expansions: wanted() }); } catch (e) { fail(e.message); } }; $('music').onchange = sum;
 $('addSave').onchange = e => { const f = e.target.files[0]; if (f) busy('Adding the save.', () => job({ putSave: f })); e.target.value = ''; };
 
